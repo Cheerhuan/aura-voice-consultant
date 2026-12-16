@@ -1002,25 +1002,62 @@
       requestAnimationFrame(renderLoop);
 
       // =========================================================================
-      // 7. Curated Neural Female Voice Engine (Taiwanese Aesthetics Only)
+      // 7. Curated Taiwanese Female Voice Engine (Zero Mainland Accent)
       // =========================================================================
       const CURATED_VOICES = [
         {
           id: 'tw-soft',
           name: '曉臻・台灣溫柔鄰家（推薦）',
-          subtitle: '自然親切、柔和不造作，最貼近台灣日常對話感'
+          subtitle: '純正台灣口音、自然親切柔和，最貼近日常對話感',
+          engine: 'neural'
         },
         {
           id: 'tw-fresh',
           name: '曉雨・台灣清新微甜',
-          subtitle: '清亮輕快、年輕活潑不刺耳'
+          subtitle: '純正台灣口音、清亮輕快、年輕活潑不刺耳',
+          engine: 'neural'
         },
         {
-          id: 'doubao-warm',
-          name: '曉曉・豆包感生活陪伴',
-          subtitle: '溫暖隨和、像豆包一樣自然口語'
+          id: 'apple-siri-tw',
+          name: '蘋果 Siri・台灣年輕女聲',
+          subtitle: '優先呼叫 iPhone 原生 Siri 台灣女聲（若瀏覽器未開放則自動切換 Siri 調音版台灣神經女聲）',
+          engine: 'apple-siri'
         }
       ];
+
+      function findAppleSiriTwFemaleVoice() {
+        if (!('speechSynthesis' in window)) return null;
+        const all = window.speechSynthesis.getVoices() || [];
+        const twVoices = all.filter((v) => {
+          const lang = (v.lang || '').toLowerCase();
+          return lang === 'zh-tw' || lang.startsWith('zh-tw-') || lang.includes('hant-tw');
+        });
+        // Reject male voices explicitly
+        const isMale = (v) => {
+          const n = `${v.name || ''} ${v.voiceURI || ''}`.toLowerCase();
+          return n.includes('male') || n.includes('chenghan') || n.includes('yunjhe') || n.includes('聲音 1') || n.includes('voice 1') || n.includes('男');
+        };
+        const femaleTw = twVoices.filter((v) => !isMale(v));
+        // 1. Prefer genuine Apple Siri Taiwanese female voice (shufen / Siri / 聲音 2 / Voice 2)
+        const siriVoice = femaleTw.find((v) => {
+          const n = `${v.name || ''} ${v.voiceURI || ''}`.toLowerCase();
+          return n.includes('siri') || n.includes('shufen');
+        });
+        if (siriVoice) return siriVoice;
+        // 2. Next prefer Apple Enhanced/Premium Meijia (never compact robotic Meijia)
+        const enhancedMeijia = femaleTw.find((v) => {
+          const n = `${v.name || ''} ${v.voiceURI || ''}`.toLowerCase();
+          return (n.includes('meijia') || n.includes('美佳')) && (n.includes('enhanced') || n.includes('premium') || n.includes('強化'));
+        });
+        return enhancedMeijia || null;
+      }
+
+      if ('speechSynthesis' in window) {
+        try { window.speechSynthesis.getVoices(); } catch (err) {}
+        window.speechSynthesis.onvoiceschanged = () => {
+          try { window.speechSynthesis.getVoices(); } catch (err) {}
+        };
+      }
 
       const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
       const ttsAudio = new Audio();
@@ -1094,6 +1131,39 @@
         }
       }
 
+      function speakWithAppleSiriNative(cleanText, siriVoice, rate) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(cleanText);
+        utter.voice = siriVoice;
+        utter.lang = 'zh-TW';
+        utter.rate = Math.max(0.85, Math.min(1.25, rate * 1.03));
+        utter.pitch = 1.04;
+
+        utter.onstart = () => {
+          setMode('responding');
+          state.speechPulse = 0.85;
+          clearSpeechPulseTimer();
+          state.speechInterval = setInterval(() => {
+            if (state.mode === 'responding') {
+              state.speechPulse = Math.max(state.speechPulse, 0.38 + Math.random() * 0.48);
+            }
+          }, 220);
+        };
+        utter.onboundary = () => { state.speechPulse = 0.9; };
+        utter.onend = () => {
+          clearSpeechPulseTimer();
+          state.speechPulse = 0;
+          if (state.mode === 'responding') setMode('idle');
+        };
+        utter.onerror = () => {
+          clearSpeechPulseTimer();
+          state.speechPulse = 0;
+          if (state.mode === 'responding') setMode('idle');
+        };
+        setMode('responding');
+        window.speechSynthesis.speak(utter);
+      }
+
       async function speakText(text) {
         const cleanText = String(text || '').trim();
         if (!cleanText) return;
@@ -1110,11 +1180,23 @@
 
         stopSpeaking();
 
+        const profile = getActiveVoiceProfile();
+        const rate = Number(state.prefs.rate) || 1.0;
+
+        // If user selected Apple Siri TW female voice, try native iPhone/macOS Siri voice first
+        if (profile.engine === 'apple-siri') {
+          const siriVoice = findAppleSiriTwFemaleVoice();
+          if (siriVoice) {
+            speakWithAppleSiriNative(cleanText, siriVoice, rate);
+            return;
+          }
+        }
+
         const hasBridge = Boolean(state.bridge.connected && state.bridge.url && state.bridge.token);
         if (!hasBridge) {
           setMode('responding');
           state.speechPulse = 0.55;
-          showToast('請先連線本機賈維斯，以啟用精選台灣自然女聲', 'warn');
+          showToast('請先連線本機賈維斯，或在 iPhone 輔助使用下載 Siri 台灣女聲', 'warn');
           setTimeout(() => {
             state.speechPulse = 0;
             if (state.mode === 'responding') setMode('idle');
@@ -1122,8 +1204,7 @@
           return;
         }
 
-        const profile = getActiveVoiceProfile();
-        const rate = Number(state.prefs.rate) || 1.0;
+        const backendVoiceId = profile.engine === 'apple-siri' ? 'tw-siri-sim' : profile.id;
         const baseUrl = normalizeBridgeUrl(state.bridge.url);
         const controller = new AbortController();
         state.ttsAbortController = controller;
@@ -1141,7 +1222,7 @@
             },
             body: JSON.stringify({
               text: cleanText,
-              voice_id: profile.id,
+              voice_id: backendVoiceId,
               rate: rate
             }),
             signal: controller.signal

@@ -125,10 +125,10 @@
         <div class="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <span class="text-xs sm:text-sm font-medium tracking-[0.18em] sm:tracking-[0.22em] text-white/95 uppercase shrink-0">AURA</span>
           <span class="hidden sm:inline text-white/20">/</span>
-          <button id="engine-info-btn" type="button" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-normal text-amber-200/90 bg-amber-400/[0.08] border border-amber-300/20 hover:bg-amber-400/15 transition truncate" title="查看 Canvas AI 執行模式說明">
-            <span class="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0"></span>
-            <span class="sm:hidden truncate">本機</span>
-            <span class="hidden sm:inline">本機顧問模式・Canvas 預覽</span>
+          <button id="engine-info-btn" type="button" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-normal text-amber-200/90 bg-amber-400/[0.08] border border-amber-300/20 hover:bg-amber-400/15 transition truncate" title="連結 Google Antigravity 賈維斯">
+            <span id="engine-dot" class="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0"></span>
+            <span id="engine-label-mobile" class="sm:hidden truncate">本機</span>
+            <span id="engine-label-desktop" class="hidden sm:inline">本機離線模式・點此連結 Antigravity</span>
           </button>
         </div>
       </div>
@@ -370,32 +370,66 @@
     </div>
   </div>
 
-  <!-- Engine Mode Info Modal -->
+  <!-- Antigravity Jarvis Connection Modal -->
   <div id="engine-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
     <div class="glass-panel rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-white/15 animate-fade-up">
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-amber-300"></span>
-          <h3 class="text-sm font-medium text-white">Canvas 執行模式說明</h3>
+          <span id="modal-bridge-dot" class="w-2 h-2 rounded-full bg-amber-300"></span>
+          <h3 class="text-sm font-medium text-white">連結 Google Antigravity 賈維斯</h3>
         </div>
         <button id="close-engine-modal-btn" type="button" class="p-1 rounded-lg text-white/50 hover:text-white transition">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <div class="space-y-2.5 text-xs sm:text-[13px] text-white/75 leading-relaxed">
-        <p>
-          目前在 Canvas 獨立預覽中無法直接免金鑰呼叫外部 Gemini 雲端模型，因此本應用已內建<span class="text-white font-medium">本機顧問推理引擎</span>，讓你無需 API Key 即可立即體驗完整流程：
+      <div class="space-y-3 text-xs sm:text-[13px] text-white/75 leading-relaxed">
+        <p class="text-white/70">
+          填入你 Mac 上 <span class="text-sky-200 font-medium">Jarvis Bridge</span> 的 HTTPS 通道網址與安全 Token，即可讓 AURA 直接操控 Google Antigravity（完整工具與檔案權限）。
         </p>
-        <div class="rounded-xl bg-white/[0.04] border border-white/[0.07] p-3 space-y-1.5 text-xs">
-          <p class="text-sky-200/90">• 即時麥克風聲波（Web Audio API）與瀏覽器語音辨識：完整運作</p>
-          <p class="text-emerald-200/90">• 自然中文語音朗讀、本機記憶庫、自動任務卡回填：完整運作</p>
-          <p class="text-amber-200/90">• 雲端大型語言模型深度生成：目前以本機顧問邏輯模擬，若於支援 Add Gemini features 的環境啟用即可升級</p>
+
+        <div class="space-y-2.5">
+          <div>
+            <label for="bridge-url-input" class="block text-[11px] text-white/60 mb-1">Bridge HTTPS 網址</label>
+            <input
+              id="bridge-url-input"
+              type="url"
+              placeholder="https://xxxx.trycloudflare.com"
+              class="w-full rounded-xl bg-white/[0.06] border border-white/12 px-3 py-2 text-xs text-white placeholder-white/30 focus:outline-none focus:border-sky-300/50"
+            />
+          </div>
+          <div>
+            <label for="bridge-token-input" class="block text-[11px] text-white/60 mb-1">存取安全 Token（僅存於本機瀏覽器）</label>
+            <input
+              id="bridge-token-input"
+              type="password"
+              placeholder="貼上終端機顯示的 Token"
+              class="w-full rounded-xl bg-white/[0.06] border border-white/12 px-3 py-2 text-xs text-white placeholder-white/30 focus:outline-none focus:border-sky-300/50"
+            />
+          </div>
+        </div>
+
+        <div id="bridge-status-box" class="rounded-xl bg-white/[0.04] border border-white/[0.08] p-2.5 text-[11px] text-white/65">
+          目前狀態：本機離線模擬模式（未連線 Antigravity）
         </div>
       </div>
-      <div class="mt-4 flex justify-end">
-        <button id="engine-modal-ok-btn" type="button" class="px-4 py-1.5 rounded-full text-xs font-medium bg-white/12 hover:bg-white/20 text-white transition">
-          知道了
-        </button>
+
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button id="bridge-reset-btn" type="button" class="hidden px-3 py-1.5 rounded-full text-[11px] text-white/75 bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 transition">
+            重置對話
+          </button>
+          <button id="bridge-disconnect-btn" type="button" class="hidden px-3 py-1.5 rounded-full text-[11px] text-amber-200/90 bg-amber-400/10 hover:bg-amber-400/20 border border-amber-300/20 transition">
+            切回離線
+          </button>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="engine-modal-ok-btn" type="button" class="px-3.5 py-1.5 rounded-full text-xs text-white/70 hover:text-white transition">
+            關閉
+          </button>
+          <button id="bridge-connect-btn" type="button" class="px-4 py-1.5 rounded-full text-xs font-medium bg-sky-400/25 hover:bg-sky-400/35 border border-sky-300/35 text-sky-100 transition">
+            測試並連線
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -446,6 +480,7 @@
       const MEMORY_KEY = 'aura_consultant_memories_v1';
       const TASK_KEY = 'aura_consultant_tasks_v1';
       const PREF_KEY = 'aura_consultant_prefs_v1';
+      const BRIDGE_KEY = 'aura_jarvis_bridge_v1';
 
       function safeReadStorage(key, fallback) {
         try {
@@ -475,6 +510,7 @@
         memories: safeReadStorage(MEMORY_KEY, []),
         tasks: safeReadStorage(TASK_KEY, []),
         prefs: safeReadStorage(PREF_KEY, { ttsEnabled: true, voiceURI: '', rate: 0.98 }),
+        bridge: safeReadStorage(BRIDGE_KEY, { url: '', token: '', connected: false, mode: 'full_tools' }),
         taskFilter: 'all',
         expandedTaskIds: new Set(),
         lastSpokenText: '',
@@ -573,7 +609,17 @@
       const taskFilterBar = document.getElementById('task-filter-bar');
 
       const engineInfoBtn = document.getElementById('engine-info-btn');
+      const engineDot = document.getElementById('engine-dot');
+      const engineLabelMobile = document.getElementById('engine-label-mobile');
+      const engineLabelDesktop = document.getElementById('engine-label-desktop');
       const engineModal = document.getElementById('engine-modal');
+      const modalBridgeDot = document.getElementById('modal-bridge-dot');
+      const bridgeUrlInput = document.getElementById('bridge-url-input');
+      const bridgeTokenInput = document.getElementById('bridge-token-input');
+      const bridgeStatusBox = document.getElementById('bridge-status-box');
+      const bridgeConnectBtn = document.getElementById('bridge-connect-btn');
+      const bridgeResetBtn = document.getElementById('bridge-reset-btn');
+      const bridgeDisconnectBtn = document.getElementById('bridge-disconnect-btn');
       const closeEngineModalBtn = document.getElementById('close-engine-modal-btn');
       const engineModalOkBtn = document.getElementById('engine-modal-ok-btn');
 
@@ -1724,9 +1770,126 @@
       }
 
       // =========================================================================
+      // 11.5 Antigravity Jarvis Bridge Connector
+      // =========================================================================
+      function normalizeBridgeUrl(raw) {
+        return String(raw || '').trim().replace(/\/+$/, '');
+      }
+
+      function saveBridgeState() {
+        safeWriteStorage(BRIDGE_KEY, {
+          url: state.bridge.url || '',
+          token: state.bridge.token || '',
+          connected: Boolean(state.bridge.connected),
+          mode: state.bridge.mode || 'full_tools'
+        });
+      }
+
+      function updateBridgeUI(statusText) {
+        const active = Boolean(state.bridge.connected && state.bridge.url && state.bridge.token);
+        if (active) {
+          engineInfoBtn.className = 'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-normal text-emerald-200 bg-emerald-400/[0.12] border border-emerald-300/30 hover:bg-emerald-400/20 transition truncate';
+          engineDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)] shrink-0';
+          engineLabelMobile.textContent = '賈維斯';
+          engineLabelDesktop.textContent = 'Antigravity 賈維斯・已連線';
+          modalBridgeDot.className = 'w-2 h-2 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.85)]';
+          bridgeResetBtn.classList.remove('hidden');
+          bridgeDisconnectBtn.classList.remove('hidden');
+          bridgeStatusBox.className = 'rounded-xl bg-emerald-400/[0.08] border border-emerald-300/25 p-2.5 text-[11px] text-emerald-100/90';
+          bridgeStatusBox.textContent = statusText || `已連線 Google Antigravity（${state.bridge.mode === 'read_only' ? '安全唯讀模式' : '完整工具模式'}）`;
+        } else {
+          engineInfoBtn.className = 'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-normal text-amber-200/90 bg-amber-400/[0.08] border border-amber-300/20 hover:bg-amber-400/15 transition truncate';
+          engineDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0';
+          engineLabelMobile.textContent = '本機';
+          engineLabelDesktop.textContent = '本機離線模式・點此連結 Antigravity';
+          modalBridgeDot.className = 'w-2 h-2 rounded-full bg-amber-300';
+          bridgeResetBtn.classList.add('hidden');
+          bridgeDisconnectBtn.classList.add('hidden');
+          bridgeStatusBox.className = 'rounded-xl bg-white/[0.04] border border-white/[0.08] p-2.5 text-[11px] text-white/65';
+          bridgeStatusBox.textContent = statusText || '目前狀態：本機離線模擬模式（未連線 Antigravity）';
+        }
+      }
+
+      async function verifyBridgeConnection(url, token, silent) {
+        const cleanUrl = normalizeBridgeUrl(url);
+        const cleanToken = String(token || '').trim();
+        if (!cleanUrl || !cleanToken) {
+          state.bridge.connected = false;
+          updateBridgeUI('請填入 Bridge HTTPS 網址與存取 Token。');
+          return false;
+        }
+        bridgeConnectBtn.disabled = true;
+        bridgeConnectBtn.textContent = '連線驗證中⋯';
+        try {
+          const resp = await fetch(`${cleanUrl}/api/ping`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${cleanToken}` }
+          });
+          if (!resp.ok) {
+            const errText = await resp.text().catch(() => '');
+            throw new Error(`HTTP ${resp.status}${errText ? ' - ' + errText.slice(0, 80) : ''}`);
+          }
+          const data = await resp.json();
+          state.bridge = {
+            url: cleanUrl,
+            token: cleanToken,
+            connected: true,
+            mode: data.mode || 'full_tools'
+          };
+          saveBridgeState();
+          bridgeUrlInput.value = cleanUrl;
+          bridgeTokenInput.value = cleanToken;
+          updateBridgeUI(
+            data.agent_ready
+              ? `已連線 Google Antigravity（${data.mode === 'read_only' ? '安全唯讀' : '完整工具模式'}・就緒）`
+              : `已連上 Bridge，但 Agent 警告：${data.error || '初始化中'}`
+          );
+          if (!silent) showToast('已成功連結 Google Antigravity 賈維斯', 'task');
+          return true;
+        } catch (err) {
+          state.bridge.connected = false;
+          saveBridgeState();
+          updateBridgeUI(`連線失敗：${err && err.message ? err.message : '無法連上 Bridge'}（請確認 Mac 上的 start_jarvis.sh 正在執行）`);
+          if (!silent) showToast('無法連上 Antigravity Bridge，請確認通道與 Token', 'warn');
+          return false;
+        } finally {
+          bridgeConnectBtn.disabled = false;
+          bridgeConnectBtn.textContent = '測試並連線';
+        }
+      }
+
+      async function parseHashPairing() {
+        const hash = window.location.hash || '';
+        if (!hash.includes('bridge=') || !hash.includes('token=')) {
+          if (state.bridge.url) bridgeUrlInput.value = state.bridge.url;
+          if (state.bridge.token) bridgeTokenInput.value = state.bridge.token;
+          if (state.bridge.url && state.bridge.token && state.bridge.connected) {
+            verifyBridgeConnection(state.bridge.url, state.bridge.token, true);
+          } else {
+            updateBridgeUI();
+          }
+          return;
+        }
+        const params = new URLSearchParams(hash.slice(1));
+        const url = normalizeBridgeUrl(params.get('bridge'));
+        const token = (params.get('token') || '').trim();
+        // Immediately scrub token from address bar for security
+        try {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch (e) {
+          // ignore
+        }
+        if (url && token) {
+          bridgeUrlInput.value = url;
+          bridgeTokenInput.value = token;
+          await verifyBridgeConnection(url, token, false);
+        }
+      }
+
+      // =========================================================================
       // 12. Main Conversation Orchestrator
       // =========================================================================
-      function handleUserMessage(rawText) {
+      async function handleUserMessage(rawText) {
         const text = rawText.trim();
         if (!text) return;
 
@@ -1758,7 +1921,68 @@
           }, 260);
         }
 
-        // 4. Generate Consultant Response with natural thinking cadence
+        // 4A. Connected Mode: Route directly to Google Antigravity Jarvis Bridge
+        if (state.bridge.connected && state.bridge.url && state.bridge.token) {
+          try {
+            const memStrings = state.memories.slice(0, 10).map((m) => `${m.category}：${m.content}`);
+            const resp = await fetch(`${normalizeBridgeUrl(state.bridge.url)}/api/chat`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${state.bridge.token}`
+              },
+              body: JSON.stringify({ message: text, memories: memStrings })
+            });
+
+            if (!resp.ok) {
+              const errBody = await resp.text().catch(() => '');
+              throw new Error(`HTTP ${resp.status}${errBody ? ' - ' + errBody.slice(0, 120) : ''}`);
+            }
+
+            const data = await resp.json();
+            const replyText = (data.reply || '已完成處理。').trim();
+            const elapsedSec = data.elapsed_ms ? (data.elapsed_ms / 1000).toFixed(1) + 's' : '';
+            const modeLabel = data.mode === 'read_only' ? 'Antigravity 唯讀模式' : 'Antigravity 完整工具模式';
+
+            consultantCard.classList.remove('hidden');
+            consultantJudgment.textContent = replyText;
+            consultantNext.textContent = `${modeLabel}${elapsedSec ? '・耗時 ' + elapsedSec : ''}`;
+
+            if (memStrings.length > 0) {
+              memoryAppliedBadge.classList.remove('hidden');
+              memoryAppliedBadge.classList.add('inline-flex');
+              memoryAppliedBadge.title = memStrings.join(' / ');
+            } else {
+              memoryAppliedBadge.classList.add('hidden');
+              memoryAppliedBadge.classList.remove('inline-flex');
+            }
+
+            if (activeTask) {
+              updateTask(activeTask.id, {
+                status: 'done',
+                result: replyText,
+                memoriesUsed: memStrings
+              });
+              showToast(`Antigravity 已完成並回填：${activeTask.title}`, 'task');
+            }
+
+            speakText(data.speech || replyText);
+            return;
+          } catch (err) {
+            const errMsg = err && err.message ? err.message : '連線中斷';
+            consultantCard.classList.remove('hidden');
+            consultantJudgment.textContent = `無法連上 Mac 上的 Google Antigravity（${errMsg}）。請確認終端機的 start_jarvis.sh 仍在執行，或點擊上方「賈維斯」重新配對。`;
+            consultantNext.textContent = '點擊頂部狀態按鈕可檢查連線或切回本機離線模式。';
+            if (activeTask) {
+              updateTask(activeTask.id, { status: 'pending', result: `連線失敗：${errMsg}` });
+            }
+            showToast('Antigravity Bridge 連線失敗', 'warn');
+            setMode('idle');
+            return;
+          }
+        }
+
+        // 4B. Offline Mode: Built-in Local Consultant Engine
         if (state.thinkingTimer) clearTimeout(state.thinkingTimer);
         const delay = isTask ? 1050 : 720;
 
@@ -2186,12 +2410,45 @@
         }
       });
 
-      // Engine Info Modal
-      engineInfoBtn.addEventListener('click', () => engineModal.classList.remove('hidden'));
+      // Antigravity Jarvis Bridge Modal
+      engineInfoBtn.addEventListener('click', () => {
+        bridgeUrlInput.value = state.bridge.url || '';
+        bridgeTokenInput.value = state.bridge.token || '';
+        engineModal.classList.remove('hidden');
+      });
       closeEngineModalBtn.addEventListener('click', () => engineModal.classList.add('hidden'));
       engineModalOkBtn.addEventListener('click', () => engineModal.classList.add('hidden'));
       engineModal.addEventListener('click', (e) => {
         if (e.target === engineModal) engineModal.classList.add('hidden');
+      });
+
+      bridgeConnectBtn.addEventListener('click', async () => {
+        const ok = await verifyBridgeConnection(bridgeUrlInput.value, bridgeTokenInput.value, false);
+        if (ok) engineModal.classList.add('hidden');
+      });
+
+      bridgeDisconnectBtn.addEventListener('click', () => {
+        state.bridge.connected = false;
+        saveBridgeState();
+        updateBridgeUI('已切回本機離線模擬模式（設定已保留，隨時可重新連線）');
+        showToast('已切回本機離線模式');
+      });
+
+      bridgeResetBtn.addEventListener('click', async () => {
+        if (!state.bridge.url || !state.bridge.token) return;
+        bridgeResetBtn.disabled = true;
+        try {
+          const resp = await fetch(`${normalizeBridgeUrl(state.bridge.url)}/api/reset`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${state.bridge.token}` }
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          showToast('已重置 Antigravity 賈維斯對話記憶', 'memory');
+        } catch (err) {
+          showToast('重置失敗，請檢查連線', 'warn');
+        } finally {
+          bridgeResetBtn.disabled = false;
+        }
       });
 
       // Voice Settings Modal
@@ -2240,6 +2497,7 @@
       renderMemories();
       renderTasks();
       setMode('idle');
+      parseHashPairing();
       if (window.lucide) window.lucide.createIcons();
     })();
   </script>

@@ -1823,7 +1823,10 @@
         try {
           const resp = await fetch(`${cleanUrl}/api/ping`, {
             method: 'GET',
-            headers: { Authorization: `Bearer ${cleanToken}` }
+            headers: {
+              Authorization: `Bearer ${cleanToken}`,
+              'ngrok-skip-browser-warning': 'true'
+            }
           });
           if (!resp.ok) {
             const errText = await resp.text().catch(() => '');
@@ -1929,7 +1932,8 @@
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${state.bridge.token}`
+                Authorization: `Bearer ${state.bridge.token}`,
+                'ngrok-skip-browser-warning': 'true'
               },
               body: JSON.stringify({ message: text, memories: memStrings })
             });
@@ -2440,7 +2444,10 @@
         try {
           const resp = await fetch(`${normalizeBridgeUrl(state.bridge.url)}/api/reset`, {
             method: 'POST',
-            headers: { Authorization: `Bearer ${state.bridge.token}` }
+            headers: {
+              Authorization: `Bearer ${state.bridge.token}`,
+              'ngrok-skip-browser-warning': 'true'
+            }
           });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           showToast('已重置 Antigravity 賈維斯對話記憶', 'memory');

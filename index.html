@@ -178,6 +178,18 @@
           <p id="state-subhint" class="text-[11px] text-white/40 tracking-wide text-center">
             點擊下方「開始說話」啟動即時聲波，或直接輸入你的想法
           </p>
+          <!-- Persona Switcher (Pocket Expert Team) -->
+          <div id="persona-bar" class="flex flex-wrap items-center justify-center gap-1.5 mt-1">
+            <button type="button" data-persona="gentle_assistant" data-voice="tw-soft" class="persona-pill glass-pill px-2.5 py-1 rounded-full text-[11px] text-sky-200 border-sky-300/40 bg-sky-400/15 transition">
+              溫柔曉臻
+            </button>
+            <button type="button" data-persona="sharp_consultant" data-voice="tw-fresh" class="persona-pill glass-pill px-2.5 py-1 rounded-full text-[11px] text-white/60 hover:text-white/90 transition">
+              犀利曉雨
+            </button>
+            <button type="button" data-persona="siri_partner" data-voice="apple-siri-tw" class="persona-pill glass-pill px-2.5 py-1 rounded-full text-[11px] text-white/60 hover:text-white/90 transition">
+              俐落 Siri
+            </button>
+          </div>
         </div>
 
         <!-- Spacer for the Central Glowing Waveform Core (drawn on #wave-canvas) -->
@@ -250,8 +262,24 @@
           </div>
         </div>
 
-        <!-- Bottom Action Dock: Primary Voice Trigger + Integrated Text Fallback -->
-        <div class="w-full max-w-xl flex flex-col items-center gap-3 pb-1 shrink-0">
+        <!-- Bottom Action Dock: Primary Voice Trigger + Quick Modes + Multimodal Text/Camera -->
+        <div class="w-full max-w-xl flex flex-col items-center gap-2.5 pb-1 shrink-0">
+          <!-- Quick Action Pills: Morning Briefing / Second Brain Journal / Vibe Coding Mode -->
+          <div class="flex flex-wrap items-center justify-center gap-1.5">
+            <button id="briefing-btn" type="button" class="glass-pill flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] text-amber-200/85 hover:text-amber-100 hover:border-amber-300/35 transition">
+              <span>☀️</span>
+              <span>早安簡報</span>
+            </button>
+            <button id="journal-btn" type="button" class="glass-pill flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] text-violet-200/85 hover:text-violet-100 hover:border-violet-300/35 transition">
+              <span>📝</span>
+              <span>記靈感</span>
+            </button>
+            <button id="dev-mode-btn" type="button" class="glass-pill flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] text-white/65 hover:text-white hover:border-white/25 transition" title="開啟後可用語音直接修改本機專案並部署預覽">
+              <span>⚡</span>
+              <span id="dev-mode-label">開發模式</span>
+            </button>
+          </div>
+
           <!-- Primary Cinematic Speak Button -->
           <div class="flex items-center gap-3">
             <button id="speak-btn" type="button" class="group relative flex items-center gap-3 px-7 py-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.13] border border-white/20 text-white text-sm font-medium tracking-[0.12em] transition-all duration-300 shadow-[0_0_32px_rgba(125,211,252,0.16)] active:scale-[0.98]">
@@ -262,13 +290,29 @@
             </button>
           </div>
 
-          <!-- Always-Ready Minimal Text Input (Fallback & Quick Command) -->
-          <form id="text-input-form" class="w-full flex items-center gap-2 glass-pill rounded-full px-3.5 py-1.5 focus-within:border-sky-300/40 transition">
+          <!-- Camera Photo Preview Chip -->
+          <div id="camera-preview-bar" class="hidden w-full glass-pill rounded-2xl px-3 py-2 flex items-center gap-2.5 border-sky-300/30 animate-fade-up">
+            <img id="camera-preview-img" src="" alt="拍攝預覽" class="w-10 h-10 rounded-lg object-cover border border-white/15 shrink-0" />
+            <div class="flex-1 min-w-0">
+              <p class="text-[11px] text-sky-200 font-medium truncate">已附帶現場照片</p>
+              <p class="text-[10px] text-white/50 truncate">開口發問或輸入問題，將由視覺模型即時解讀</p>
+            </div>
+            <button id="clear-camera-btn" type="button" class="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition" title="移除照片">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- Always-Ready Minimal Text Input + Camera Trigger -->
+          <form id="text-input-form" class="w-full flex items-center gap-1.5 glass-pill rounded-full px-3 py-1.5 focus-within:border-sky-300/40 transition">
+            <input id="camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            <button id="camera-btn" type="button" class="p-2 rounded-full text-white/55 hover:text-sky-300 hover:bg-white/[0.07] transition shrink-0" title="拍照讓 AI 看">
+              <i data-lucide="camera" class="w-4 h-4"></i>
+            </button>
             <input
               id="text-input"
               type="text"
               autocomplete="off"
-              placeholder="不方便開口？直接輸入想法、偏好或任務需求..."
+              placeholder="開口說話、拍張照，或直接輸入想法與任務..."
               class="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-white/90 placeholder-white/35 py-1.5 px-1"
             />
             <button id="send-text-btn" type="submit" class="p-2 rounded-full text-white/60 hover:text-sky-300 hover:bg-white/[0.07] transition shrink-0" title="送出">
@@ -510,15 +554,24 @@
         mode: 'idle', // 'idle' | 'listening' | 'thinking' | 'responding'
         memories: safeReadStorage(MEMORY_KEY, []),
         tasks: safeReadStorage(TASK_KEY, []),
-        prefs: safeReadStorage(PREF_KEY, { ttsEnabled: true, voiceId: 'tw-soft', rate: 1.0 }),
+        prefs: safeReadStorage(PREF_KEY, { ttsEnabled: true, voiceId: 'tw-soft', rate: 1.0, persona: 'gentle_assistant' }),
         bridge: safeReadStorage(BRIDGE_KEY, { url: '', token: '', connected: false, mode: 'full_tools' }),
         taskFilter: 'all',
         expandedTaskIds: new Set(),
         lastSpokenText: '',
+        lastMood: 'warm',
+        devMode: false,
+        journalModeArmed: false,
+        pendingImageBase64: null,
         speechPulse: 0,
         listenPulse: 0,
         ttsObjectUrl: null,
         ttsAbortController: null,
+        ttsRunId: 0,
+        ttsAnalyser: null,
+        ttsFreqData: null,
+        ttsAudioCtx: null,
+        ttsSourceConnected: false,
         audioUnlocked: false,
         activeDrawer: null, // 'memory' | 'tasks' | null
         // Audio / Recognition handles
@@ -555,6 +608,17 @@
 
       const textInputForm = document.getElementById('text-input-form');
       const textInput = document.getElementById('text-input');
+      const coreStageAnchor = document.getElementById('core-stage-anchor');
+      const personaBar = document.getElementById('persona-bar');
+      const briefingBtn = document.getElementById('briefing-btn');
+      const journalBtn = document.getElementById('journal-btn');
+      const devModeBtn = document.getElementById('dev-mode-btn');
+      const devModeLabel = document.getElementById('dev-mode-label');
+      const cameraBtn = document.getElementById('camera-btn');
+      const cameraInput = document.getElementById('camera-input');
+      const cameraPreviewBar = document.getElementById('camera-preview-bar');
+      const cameraPreviewImg = document.getElementById('camera-preview-img');
+      const clearCameraBtn = document.getElementById('clear-camera-btn');
 
       const userSubtitleWrap = document.getElementById('user-subtitle-wrap');
       const liveRecTag = document.getElementById('live-rec-tag');
@@ -760,6 +824,20 @@
         responding: { primary: { r: 251, g: 191, b: 36 }, secondary: { r: 56, g: 189, b: 248 } }
       };
 
+      const MOOD_COLORS = {
+        warm: { primary: { r: 244, g: 114, b: 182 }, secondary: { r: 56, g: 189, b: 248 } },
+        calm: { primary: { r: 129, g: 140, b: 248 }, secondary: { r: 56, g: 189, b: 248 } },
+        energetic: { primary: { r: 251, g: 146, b: 60 }, secondary: { r: 244, g: 114, b: 182 } },
+        focus: { primary: { r: 45, g: 212, b: 191 }, secondary: { r: 99, g: 102, b: 241 } }
+      };
+
+      const orbParticles = Array.from({ length: 18 }, (_, i) => ({
+        angle: (i / 18) * Math.PI * 2,
+        dist: 1.18 + (i % 4) * 0.14,
+        speed: (i % 2 === 0 ? 1 : -1) * (0.18 + (i % 5) * 0.06),
+        size: 1.4 + (i % 3) * 0.7
+      }));
+
       function resizeCanvas() {
         visual.width = window.innerWidth;
         visual.height = window.innerHeight;
@@ -785,8 +863,11 @@
         const cy = h < 700 ? h * 0.34 : h * 0.38;
         const baseRadius = Math.min(w, h) * (w < 640 ? 0.16 : 0.145);
 
-        // Smooth color morphing
-        const target = MODE_COLORS[state.mode] || MODE_COLORS.idle;
+        // Smooth color morphing (Mood-Reactive when responding)
+        const target =
+          state.mode === 'responding'
+            ? (MOOD_COLORS[state.lastMood] || MODE_COLORS.responding)
+            : (MODE_COLORS[state.mode] || MODE_COLORS.idle);
         visual.colorCurrent.r = lerp(visual.colorCurrent.r, target.primary.r, 0.05);
         visual.colorCurrent.g = lerp(visual.colorCurrent.g, target.primary.g, 0.05);
         visual.colorCurrent.b = lerp(visual.colorCurrent.b, target.primary.b, 0.05);
@@ -845,15 +926,23 @@
         } else if (state.mode === 'thinking') {
           targetEnergy = 0.28 + Math.sin(t * 2.8) * 0.1;
         } else if (state.mode === 'responding') {
-          // Decay speech boundary pulse + natural vocal cadence
-          state.speechPulse = Math.max(0, state.speechPulse - 0.035);
-          const cadence = (Math.sin(t * 6.5) * 0.5 + 0.5) * 0.26 + (Math.sin(t * 11.3) * 0.5 + 0.5) * 0.14;
-          targetEnergy = Math.min(1, 0.16 + cadence + state.speechPulse * 0.55);
-          if (state.speechPulse > 0.35 && now - visual.lastRippleTime > 520) {
+          // Real-time Web Audio spectrum from neural TTS when available, else smooth vocal cadence
+          let liveTtsEnergy = 0;
+          if (state.ttsAnalyser && state.ttsFreqData && !ttsAudio.paused) {
+            state.ttsAnalyser.getByteFrequencyData(state.ttsFreqData);
+            let sum = 0;
+            const bins = Math.min(36, state.ttsFreqData.length);
+            for (let i = 0; i < bins; i++) sum += state.ttsFreqData[i];
+            liveTtsEnergy = Math.min(1, (sum / (bins * 255)) * 2.4);
+          }
+          state.speechPulse = Math.max(0, state.speechPulse - 0.032);
+          const cadence = (Math.sin(t * 6.5) * 0.5 + 0.5) * 0.22 + (Math.sin(t * 11.3) * 0.5 + 0.5) * 0.12;
+          targetEnergy = Math.min(1, liveTtsEnergy > 0.04 ? (0.12 + liveTtsEnergy * 0.88) : (0.16 + cadence + state.speechPulse * 0.55));
+          if (targetEnergy > 0.42 && now - visual.lastRippleTime > 460) {
             visual.ripples.push({
               radius: baseRadius * 0.98,
-              alpha: 0.35,
-              speed: 1.4
+              alpha: Math.min(0.55, 0.22 + targetEnergy * 0.35),
+              speed: 1.35 + targetEnergy * 1.4
             });
             visual.lastRippleTime = now;
           }
@@ -986,7 +1075,7 @@
         }
         ctx.shadowBlur = 0;
 
-        // 5. Inner Core Luminous Nucleus
+        // 5. Inner Core Luminous Nucleus + Floating Mood Particles
         const innerR = baseRadius * (0.46 + e * 0.16 + Math.sin(t * 1.15) * 0.03);
         const nucGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, innerR);
         nucGrad.addColorStop(0, `rgba(255, 255, 255, ${0.42 + e * 0.35})`);
@@ -996,6 +1085,18 @@
         ctx.beginPath();
         ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
         ctx.fill();
+
+        for (let i = 0; i < orbParticles.length; i++) {
+          const pt = orbParticles[i];
+          const a = pt.angle + t * pt.speed * (1 + e * 2.2);
+          const pr = baseRadius * (pt.dist + e * 0.35 + Math.sin(t * 2 + i) * 0.04);
+          const px = cx + Math.cos(a) * pr;
+          const py = cy + Math.sin(a) * pr;
+          ctx.beginPath();
+          ctx.arc(px, py, pt.size * (0.85 + e * 0.65), 0, Math.PI * 2);
+          ctx.fillStyle = i % 2 === 0 ? `rgba(${c1}, ${(0.25 + e * 0.55).toFixed(2)})` : `rgba(${c2}, ${(0.2 + e * 0.45).toFixed(2)})`;
+          ctx.fill();
+        }
 
         requestAnimationFrame(renderLoop);
       }
@@ -1064,8 +1165,61 @@
       ttsAudio.playsInline = true;
       ttsAudio.preload = 'auto';
 
+      function ensureTtsAnalyser() {
+        if (state.ttsSourceConnected) {
+          if (state.ttsAudioCtx && state.ttsAudioCtx.state === 'suspended') {
+            state.ttsAudioCtx.resume().catch(() => {});
+          }
+          return;
+        }
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ac = new AudioCtx();
+          const source = ac.createMediaElementSource(ttsAudio);
+          const analyser = ac.createAnalyser();
+          analyser.fftSize = 128;
+          analyser.smoothingTimeConstant = 0.78;
+          source.connect(analyser);
+          analyser.connect(ac.destination);
+          state.ttsAudioCtx = ac;
+          state.ttsAnalyser = analyser;
+          state.ttsFreqData = new Uint8Array(analyser.frequencyBinCount);
+          state.ttsSourceConnected = true;
+        } catch (err) {
+          // Fallback to smooth vocal cadence if iOS restricts MediaElementSource
+        }
+      }
+
+      function splitTextForStreaming(text) {
+        const rawParts = String(text || '')
+          .split(/(?<=[。！？!?；;\n])/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (rawParts.length <= 1) return [String(text || '').trim()].filter(Boolean);
+        const chunks = [];
+        let buf = '';
+        for (const part of rawParts) {
+          if (!buf) {
+            buf = part;
+          } else if (buf.length < 16 && (buf.length + part.length) <= 60) {
+            buf += part;
+          } else {
+            chunks.push(buf);
+            buf = part;
+          }
+        }
+        if (buf) chunks.push(buf);
+        return chunks.slice(0, 12);
+      }
+
       function unlockAudioPlayback() {
-        if (state.audioUnlocked) return;
+        if (state.audioUnlocked) {
+          if (state.ttsAudioCtx && state.ttsAudioCtx.state === 'suspended') {
+            state.ttsAudioCtx.resume().catch(() => {});
+          }
+          return;
+        }
         try {
           ttsAudio.src = SILENT_WAV_URI;
           const p = ttsAudio.play();
@@ -1113,11 +1267,15 @@
       }
 
       function stopSpeaking() {
+        state.ttsRunId += 1;
         if (state.ttsAbortController) {
           try { state.ttsAbortController.abort(); } catch (err) {}
           state.ttsAbortController = null;
         }
         try {
+          ttsAudio.onended = null;
+          ttsAudio.onerror = null;
+          ttsAudio.onplay = null;
           ttsAudio.pause();
           ttsAudio.currentTime = 0;
         } catch (err) {}
@@ -1141,6 +1299,7 @@
 
         utter.onstart = () => {
           setMode('responding');
+          stateSubhint.textContent = '點擊中央聲波球可隨時打斷並發問';
           state.speechPulse = 0.85;
           clearSpeechPulseTimer();
           state.speechInterval = setInterval(() => {
@@ -1164,10 +1323,63 @@
         window.speechSynthesis.speak(utter);
       }
 
-      async function speakText(text) {
+      async function fetchTtsBlob(baseUrl, chunkText, backendVoiceId, rate, mood, signal) {
+        const resp = await fetch(`${baseUrl}/api/tts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${state.bridge.token}`,
+            'ngrok-skip-browser-warning': 'true'
+          },
+          body: JSON.stringify({
+            text: chunkText,
+            voice_id: backendVoiceId,
+            rate: rate,
+            mood: mood || 'warm'
+          }),
+          signal
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.blob();
+      }
+
+      function playBlobOnce(blob, runId) {
+        return new Promise((resolve, reject) => {
+          if (state.ttsRunId !== runId) {
+            resolve();
+            return;
+          }
+          if (state.ttsObjectUrl) {
+            URL.revokeObjectURL(state.ttsObjectUrl);
+            state.ttsObjectUrl = null;
+          }
+          const objectUrl = URL.createObjectURL(blob);
+          state.ttsObjectUrl = objectUrl;
+
+          ttsAudio.onplay = () => {
+            setMode('responding');
+            stateSubhint.textContent = '點擊中央聲波球可隨時打斷並發問';
+            state.speechPulse = 0.85;
+            clearSpeechPulseTimer();
+            state.speechInterval = setInterval(() => {
+              if (state.mode === 'responding' && !ttsAudio.paused) {
+                state.speechPulse = Math.max(state.speechPulse, 0.38 + Math.random() * 0.48);
+              }
+            }, 220);
+          };
+          ttsAudio.onended = () => resolve();
+          ttsAudio.onerror = () => resolve();
+          ttsAudio.src = objectUrl;
+          ensureTtsAnalyser();
+          ttsAudio.play().catch(reject);
+        });
+      }
+
+      async function speakText(text, mood) {
         const cleanText = String(text || '').trim();
         if (!cleanText) return;
         state.lastSpokenText = cleanText;
+        if (mood) state.lastMood = mood;
 
         if (!state.prefs.ttsEnabled) {
           setMode('responding');
@@ -1179,6 +1391,7 @@
         }
 
         stopSpeaking();
+        const runId = state.ttsRunId;
 
         const profile = getActiveVoiceProfile();
         const rate = Number(state.prefs.rate) || 1.0;
@@ -1210,65 +1423,32 @@
         state.ttsAbortController = controller;
 
         setMode('responding');
+        stateSubhint.textContent = '點擊中央聲波球可隨時打斷並發問';
         state.speechPulse = 0.45;
 
+        // Sentence-Level Streaming Queue: prefetch next sentence while current sentence plays!
+        const chunks = splitTextForStreaming(cleanText);
+        const activeMood = state.lastMood || 'warm';
+
         try {
-          const resp = await fetch(`${baseUrl}/api/tts`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${state.bridge.token}`,
-              'ngrok-skip-browser-warning': 'true'
-            },
-            body: JSON.stringify({
-              text: cleanText,
-              voice_id: backendVoiceId,
-              rate: rate
-            }),
-            signal: controller.signal
-          });
-
-          if (!resp.ok) {
-            throw new Error(`HTTP ${resp.status}`);
+          let nextPromise = fetchTtsBlob(baseUrl, chunks[0], backendVoiceId, rate, activeMood, controller.signal);
+          for (let i = 0; i < chunks.length; i++) {
+            if (state.ttsRunId !== runId || controller.signal.aborted) return;
+            const blob = await nextPromise;
+            if (state.ttsRunId !== runId || controller.signal.aborted) return;
+            if (i + 1 < chunks.length) {
+              nextPromise = fetchTtsBlob(baseUrl, chunks[i + 1], backendVoiceId, rate, activeMood, controller.signal);
+            }
+            await playBlobOnce(blob, runId);
           }
-
-          const blob = await resp.blob();
-          if (controller.signal.aborted) return;
-
-          if (state.ttsObjectUrl) {
-            URL.revokeObjectURL(state.ttsObjectUrl);
-            state.ttsObjectUrl = null;
-          }
-          const objectUrl = URL.createObjectURL(blob);
-          state.ttsObjectUrl = objectUrl;
-
-          ttsAudio.onplay = () => {
-            setMode('responding');
-            state.speechPulse = 0.85;
-            clearSpeechPulseTimer();
-            state.speechInterval = setInterval(() => {
-              if (state.mode === 'responding' && !ttsAudio.paused) {
-                state.speechPulse = Math.max(state.speechPulse, 0.38 + Math.random() * 0.48);
-              }
-            }, 220);
-          };
-
-          ttsAudio.onended = () => {
+          if (state.ttsRunId === runId) {
             clearSpeechPulseTimer();
             state.speechPulse = 0;
             if (state.mode === 'responding') setMode('idle');
-          };
-
-          ttsAudio.onerror = () => {
-            clearSpeechPulseTimer();
-            state.speechPulse = 0;
-            if (state.mode === 'responding') setMode('idle');
-          };
-
-          ttsAudio.src = objectUrl;
-          await ttsAudio.play();
+          }
         } catch (err) {
           if (err && err.name === 'AbortError') return;
+          if (state.ttsRunId !== runId) return;
           clearSpeechPulseTimer();
           state.speechPulse = 0;
           if (state.mode === 'responding') setMode('idle');
@@ -2065,11 +2245,43 @@
         liveRecTag.classList.add('hidden');
         userSubtitleText.textContent = text;
 
-        // 1. Extract & persist any personal memory
+        // 1. Extract & persist any personal memory + sync Second Brain voice journal
         extractMemoriesFromUtterance(text);
+        const isJournalIntent =
+          state.journalModeArmed ||
+          /^(幫我記一下|記一下|記下|記靈感|存筆記|記錄一下)/.test(text);
+        if (isJournalIntent) {
+          state.journalModeArmed = false;
+          if (journalBtn) {
+            journalBtn.classList.remove('border-violet-300/60', 'bg-violet-400/20');
+          }
+          if (state.bridge.connected && state.bridge.url && state.bridge.token) {
+            const cleanedNote = text.replace(/^(幫我記一下|記一下|記下|記靈感|存筆記|記錄一下)[：:\s，,]*/, '').trim() || text;
+            fetch(`${normalizeBridgeUrl(state.bridge.url)}/api/journal`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${state.bridge.token}`,
+                'ngrok-skip-browser-warning': 'true'
+              },
+              body: JSON.stringify({ text: cleanedNote, tag: '語音靈感' })
+            }).then((r) => {
+              if (r.ok) showToast('已存入 Mac Second Brain 記憶膠囊', 'memory');
+            }).catch(() => {});
+          }
+        }
+
+        // Capture & clear any pending camera image
+        const attachedImage = state.pendingImageBase64;
+        if (attachedImage) {
+          state.pendingImageBase64 = null;
+          if (cameraPreviewBar) cameraPreviewBar.classList.add('hidden');
+          if (cameraPreviewImg) cameraPreviewImg.src = '';
+          if (cameraInput) cameraInput.value = '';
+        }
 
         // 2. Auto-detect task & create pending card
-        const isTask = detectTaskIntent(text);
+        const isTask = detectTaskIntent(text) || state.devMode;
         let activeTask = null;
         if (isTask) {
           activeTask = createTaskCard(text);
@@ -2077,6 +2289,11 @@
 
         // 3. Enter Thinking State
         setMode('thinking');
+        if (attachedImage) {
+          stateSubhint.textContent = '正在上傳照片並交由本機視覺模型解讀⋯';
+        } else if (state.devMode) {
+          stateSubhint.textContent = '⚡ 開發模式：正在指派本機 Antigravity 修改程式碼⋯';
+        }
 
         // Move task to In Progress visibly
         if (activeTask) {
@@ -2102,7 +2319,13 @@
                 'Content-Type': 'application/json',
                 ...authHeaders
               },
-              body: JSON.stringify({ message: text, memories: memStrings })
+              body: JSON.stringify({
+                message: text,
+                memories: memStrings,
+                persona: state.prefs.persona || 'gentle_assistant',
+                dev_mode: Boolean(state.devMode),
+                image_base64: attachedImage || null
+              })
             }, 2);
 
             if (!startResp.ok) {
@@ -2135,16 +2358,18 @@
                 break;
               }
               if (pollData.tools_used && pollData.tools_used.length > 0) {
-                stateSubhint.textContent = `賈維斯正在呼叫工具：${pollData.tools_used.slice(-2).join('、')}⋯`;
+                const sec = pollData.elapsed_ms ? `（${(pollData.elapsed_ms / 1000).toFixed(1)}s）` : '';
+                stateSubhint.textContent = `Mac 正在執行：${pollData.tools_used.slice(-2).join('、')}${sec}⋯`;
               }
             }
 
             if (!data) throw new Error('Antigravity 任務執行逾時');
 
             const replyText = (data.reply || '已完成處理。').trim();
+            const replyMood = data.mood || 'warm';
             const elapsedSec = data.elapsed_ms ? (data.elapsed_ms / 1000).toFixed(1) + 's' : '';
             const toolInfo = data.tools_used && data.tools_used.length > 0 ? `・工具：${data.tools_used.join(', ')}` : '';
-            const modeLabel = data.mode === 'antigravity_native' ? 'Google Antigravity 原生賈維斯' : 'Antigravity 完整工具模式';
+            const modeLabel = state.devMode ? '⚡ Vibe Coding 開發模式' : (data.mode === 'antigravity_native' ? 'Google Antigravity 總管' : 'Antigravity 完整工具模式');
 
             consultantCard.classList.remove('hidden');
             consultantJudgment.textContent = replyText;
@@ -2165,10 +2390,10 @@
                 result: replyText,
                 memoriesUsed: memStrings
               });
-              showToast(`Antigravity 已完成並回填：${activeTask.title}`, 'task');
+              showToast(`Mac 任務已完成：${activeTask.title}`, 'task');
             }
 
-            speakText(data.speech || replyText);
+            speakText(data.speech || replyText, replyMood);
             return;
           } catch (err) {
             const errMsg = err && err.message ? err.message : '連線中斷';
@@ -2704,7 +2929,130 @@
         }
       });
 
-      // Initial Render
+      // Initial Render + Avant-Garde Controls Wiring
+      // 1) Persona Switcher (Pocket Expert Team)
+      function syncPersonaUI() {
+        if (!personaBar) return;
+        const activePersona = state.prefs.persona || 'gentle_assistant';
+        personaBar.querySelectorAll('.persona-pill').forEach((btn) => {
+          const isActive = btn.dataset.persona === activePersona;
+          btn.classList.toggle('text-sky-200', isActive);
+          btn.classList.toggle('border-sky-300/40', isActive);
+          btn.classList.toggle('bg-sky-400/15', isActive);
+          btn.classList.toggle('text-white/60', !isActive);
+        });
+      }
+      if (personaBar) {
+        personaBar.addEventListener('click', (e) => {
+          const btn = e.target.closest('.persona-pill');
+          if (!btn) return;
+          unlockAudioPlayback();
+          state.prefs.persona = btn.dataset.persona || 'gentle_assistant';
+          state.prefs.voiceId = btn.dataset.voice || 'tw-soft';
+          safeWriteStorage(PREF_KEY, state.prefs);
+          populateVoices();
+          syncPersonaUI();
+          showToast(`已切換為「${btn.textContent.trim()}」`, 'info');
+        });
+      }
+      syncPersonaUI();
+
+      // 2) Tap Orb for Barge-In Interruption while AI is speaking
+      if (coreStageAnchor) {
+        coreStageAnchor.addEventListener('click', (e) => {
+          if (e.target.closest('button, a, input, #consultant-card, #mic-guidance-card')) return;
+          if (state.mode === 'responding') {
+            unlockAudioPlayback();
+            stopSpeaking();
+            startListening();
+            showToast('已打斷朗讀，請說', 'info');
+          }
+        });
+      }
+
+      // 3) Morning Briefing Podcast 1-Tap Trigger
+      if (briefingBtn) {
+        briefingBtn.addEventListener('click', () => {
+          unlockAudioPlayback();
+          handleUserMessage('請給我今天的個人語音早報簡報：用輕鬆自然的台灣女聲播客口吻，4 句話講完今天重點、重要待辦或科技趨勢，並給一個開工小建議。');
+        });
+      }
+
+      // 4) Second Brain Voice Journal Trigger
+      if (journalBtn) {
+        journalBtn.addEventListener('click', () => {
+          unlockAudioPlayback();
+          const draft = textInput.value.trim();
+          if (draft) {
+            state.journalModeArmed = true;
+            textInput.value = '';
+            handleUserMessage(`幫我記一下：${draft}`);
+          } else {
+            state.journalModeArmed = !state.journalModeArmed;
+            journalBtn.classList.toggle('border-violet-300/60', state.journalModeArmed);
+            journalBtn.classList.toggle('bg-violet-400/20', state.journalModeArmed);
+            if (state.journalModeArmed) {
+              showToast('記憶膠囊已就緒，請開口說出你的靈感', 'memory');
+              if (state.mode === 'idle') startListening();
+            }
+          }
+        });
+      }
+
+      // 5) Vibe Coding Dev Mode Toggle
+      if (devModeBtn) {
+        devModeBtn.addEventListener('click', () => {
+          state.devMode = !state.devMode;
+          devModeBtn.classList.toggle('text-amber-200', state.devMode);
+          devModeBtn.classList.toggle('border-amber-300/50', state.devMode);
+          devModeBtn.classList.toggle('bg-amber-400/15', state.devMode);
+          devModeBtn.classList.toggle('text-white/65', !state.devMode);
+          if (devModeLabel) devModeLabel.textContent = state.devMode ? '開發模式 ON' : '開發模式';
+          showToast(state.devMode ? '⚡ 已開啟語音 Vibe Coding 模式，直接說想改什麼' : '已關閉開發模式', 'info');
+        });
+      }
+
+      // 6) Live Camera Multimodal Capture & Client-side JPEG Compression
+      if (cameraBtn && cameraInput) {
+        cameraBtn.addEventListener('click', () => {
+          unlockAudioPlayback();
+          cameraInput.click();
+        });
+        cameraInput.addEventListener('change', () => {
+          const file = cameraInput.files && cameraInput.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxSide = 960;
+              const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+              const cw = Math.max(1, Math.round(img.width * scale));
+              const ch = Math.max(1, Math.round(img.height * scale));
+              const c = document.createElement('canvas');
+              c.width = cw;
+              c.height = ch;
+              c.getContext('2d').drawImage(img, 0, 0, cw, ch);
+              const compressed = c.toDataURL('image/jpeg', 0.8);
+              state.pendingImageBase64 = compressed;
+              if (cameraPreviewImg) cameraPreviewImg.src = compressed;
+              if (cameraPreviewBar) cameraPreviewBar.classList.remove('hidden');
+              showToast('照片已就緒，開口或輸入問題即可讓 AI 解讀', 'info');
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+      if (clearCameraBtn) {
+        clearCameraBtn.addEventListener('click', () => {
+          state.pendingImageBase64 = null;
+          if (cameraPreviewBar) cameraPreviewBar.classList.add('hidden');
+          if (cameraPreviewImg) cameraPreviewImg.src = '';
+          if (cameraInput) cameraInput.value = '';
+        });
+      }
+
       renderMemories();
       renderTasks();
       setMode('idle');

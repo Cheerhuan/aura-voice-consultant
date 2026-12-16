@@ -117,24 +117,24 @@
   <div class="relative z-10 flex flex-col h-full w-full overflow-hidden">
 
     <!-- Minimalist Top Navigation Bar -->
-    <header class="flex items-center justify-between px-4 sm:px-7 py-3.5 border-b border-white/[0.06] bg-black/20 backdrop-blur-md shrink-0">
-      <div class="flex items-center gap-3 min-w-0">
+    <header class="flex items-center justify-between gap-2 px-3 sm:px-7 py-3 sm:py-3.5 border-b border-white/[0.06] bg-black/20 backdrop-blur-md shrink-0">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
         <div class="w-7 h-7 rounded-full border border-white/15 bg-white/[0.04] flex items-center justify-center shrink-0">
           <div id="brand-core-dot" class="w-2.5 h-2.5 rounded-full bg-sky-300 shadow-[0_0_12px_rgba(125,211,252,0.85)] transition-colors duration-500"></div>
         </div>
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span class="text-sm font-medium tracking-[0.22em] text-white/95 uppercase shrink-0">AURA</span>
+        <div class="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+          <span class="text-xs sm:text-sm font-medium tracking-[0.18em] sm:tracking-[0.22em] text-white/95 uppercase shrink-0">AURA</span>
           <span class="hidden sm:inline text-white/20">/</span>
-          <button id="engine-info-btn" type="button" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-normal text-amber-200/90 bg-amber-400/[0.08] border border-amber-300/20 hover:bg-amber-400/15 transition shrink-0" title="查看 Canvas AI 執行模式說明">
+          <button id="engine-info-btn" type="button" class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-normal text-amber-200/90 bg-amber-400/[0.08] border border-amber-300/20 hover:bg-amber-400/15 transition truncate" title="查看 Canvas AI 執行模式說明">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0"></span>
-            <span class="sm:hidden">本機模式</span>
+            <span class="sm:hidden truncate">本機</span>
             <span class="hidden sm:inline">本機顧問模式・Canvas 預覽</span>
           </button>
         </div>
       </div>
 
       <!-- Right Action Controls -->
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
         <!-- Voice Readout Toggle -->
         <button id="tts-toggle-btn" type="button" class="glass-pill flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs text-white/80 hover:text-white hover:border-white/20 transition" title="切換語音朗讀">
           <i id="tts-icon" data-lucide="volume-2" class="w-3.5 h-3.5 text-sky-300"></i>
@@ -479,6 +479,7 @@
         expandedTaskIds: new Set(),
         lastSpokenText: '',
         speechPulse: 0,
+        listenPulse: 0,
         voices: [],
         selectedVoice: null,
         activeDrawer: null, // 'memory' | 'tasks' | null
@@ -775,6 +776,20 @@
               radius: baseRadius * 0.95,
               alpha: Math.min(0.65, 0.28 + targetEnergy * 0.45),
               speed: 1.5 + targetEnergy * 2.2
+            });
+            visual.lastRippleTime = now;
+          }
+        } else if (state.mode === 'listening') {
+          // Safari / iOS SpeechRecognition-only listening wave (avoids AVAudioSession lock with getUserMedia)
+          state.listenPulse = Math.max(0, state.listenPulse - 0.028);
+          const breath = (Math.sin(t * 3.8) * 0.5 + 0.5) * 0.14 + (Math.sin(t * 7.4) * 0.5 + 0.5) * 0.08;
+          targetEnergy = Math.min(1, 0.14 + breath + state.listenPulse * 0.62);
+          audioMeterText.textContent = state.listenPulse > 0.15 ? '收音中' : '語音辨識中';
+          if (state.listenPulse > 0.35 && now - visual.lastRippleTime > 420) {
+            visual.ripples.push({
+              radius: baseRadius * 0.95,
+              alpha: Math.min(0.6, 0.26 + state.listenPulse * 0.38),
+              speed: 1.45 + state.listenPulse * 1.8
             });
             visual.lastRippleTime = now;
           }
@@ -1115,11 +1130,26 @@
         state.analyser = null;
       }
 
+      const isIOSDevice = () =>
+        /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+      const isSafariBrowser = () =>
+        /^((?!chrome|android|crios|fxios|edgios).)*safari/i.test(navigator.userAgent);
+
       function stopListening(submitNow) {
         state.recognitionActive = false;
+        state.listenPulse = 0;
         if (state.recognition) {
+          const oldRec = state.recognition;
+          state.recognition = null;
+          oldRec.onresult = null;
+          oldRec.onerror = null;
+          oldRec.onend = null;
+          oldRec.onsoundstart = null;
+          oldRec.onspeechstart = null;
           try {
-            state.recognition.stop();
+            oldRec.stop();
           } catch (e) {
             // ignore
           }
@@ -1138,6 +1168,159 @@
         }
       }
 
+      function launchSpeechRecognition(options) {
+        const opts = options || {};
+        const SpeechRecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognitionClass) {
+          showMicGuidance(
+            '麥克風聲波已啟動，但瀏覽器不支援語音轉文字',
+            '你可以看到聲波隨聲音即時跳動；若要與顧問對話，請在下方文字框輸入內容（建議使用 Safari、Chrome 或 Edge 體驗完整語音辨識）。'
+          );
+          return false;
+        }
+
+        const isIOS = isIOSDevice();
+        // Clean up any stale instance first
+        if (state.recognition) {
+          try {
+            state.recognition.onresult = null;
+            state.recognition.onerror = null;
+            state.recognition.onend = null;
+            state.recognition.abort();
+          } catch (e) {
+            // ignore
+          }
+          state.recognition = null;
+        }
+
+        setMode('listening');
+        state.finalTranscript = '';
+        state.interimTranscript = '';
+        state.listenPulse = 0.25;
+
+        try {
+          const rec = new SpeechRecognitionClass();
+          rec.lang = 'zh-TW';
+          // iOS Safari WebKit is unreliable with continuous=true; use single-utterance mode on iOS
+          rec.continuous = !isIOS;
+          rec.interimResults = true;
+          state.recognition = rec;
+          state.recognitionActive = true;
+
+          userSubtitleWrap.classList.remove('hidden');
+          liveRecTag.classList.remove('hidden');
+          userSubtitleText.textContent = '正在聆聽⋯';
+
+          let silenceTimeout = null;
+
+          rec.onstart = () => {
+            if (typeof opts.onStarted === 'function') opts.onStarted();
+            hideMicGuidance();
+            state.listenPulse = 0.35;
+          };
+
+          rec.onsoundstart = () => {
+            state.listenPulse = Math.max(state.listenPulse, 0.55);
+          };
+
+          rec.onspeechstart = () => {
+            state.listenPulse = Math.max(state.listenPulse, 0.78);
+          };
+
+          rec.onresult = (event) => {
+            state.listenPulse = 0.85;
+            let finalStr = '';
+            let interimStr = '';
+            for (let i = 0; i < event.results.length; i++) {
+              const res = event.results[i];
+              if (res.isFinal) {
+                finalStr += res[0].transcript;
+              } else {
+                interimStr += res[0].transcript;
+              }
+            }
+            state.finalTranscript = finalStr;
+            state.interimTranscript = interimStr;
+            const combined = (finalStr + interimStr).trim();
+            if (combined) {
+              userSubtitleText.textContent = combined;
+            }
+
+            // Auto-submit smoothly after 1.7s of silence once user has spoken
+            if (silenceTimeout) clearTimeout(silenceTimeout);
+            if (combined.length > 0) {
+              silenceTimeout = setTimeout(() => {
+                if (state.recognitionActive && state.mode === 'listening') {
+                  stopListening(true);
+                }
+              }, 1700);
+            }
+          };
+
+          rec.onerror = (event) => {
+            if (typeof opts.onFinished === 'function') opts.onFinished();
+            const errCode = (event && event.error) ? event.error : 'unknown';
+            const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+
+            if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+              const detailMsg = isIOS
+                ? (errCode === 'service-not-allowed'
+                    ? 'iOS Safari 的語音辨識服務目前被停用。請至 iPhone「設定 → 一般 → 鍵盤 → 開啟『啟用聽寫』」，並確認「Siri 與搜尋」未被限制後重新整理頁面。'
+                    : 'iOS Safari 尚未允許麥克風或語音辨識。請點擊網址列左側圖示 →「網站設定」→ 將「麥克風」設為「允許」，並確認 iPhone「設定 → 一般 → 鍵盤 → 啟用聽寫」已開啟。')
+                : '瀏覽器阻擋了語音辨識存取。請檢查網址列麥克風權限，或直接使用下方文字框輸入。';
+              showMicGuidance(
+                '語音辨識權限受限',
+                detailMsg,
+                `診斷 (${nowStr})：SpeechRecognition error = ${errCode}`
+              );
+              stopListening(false);
+            } else if (errCode === 'audio-capture') {
+              showMicGuidance(
+                '無法擷取麥克風音訊',
+                '目前麥克風可能正被其他 App 佔用。請關閉其他錄音或通話 App 後再試一次，或改用文字輸入。',
+                `診斷 (${nowStr})：SpeechRecognition error = audio-capture`
+              );
+              stopListening(false);
+            } else if (errCode === 'no-speech') {
+              // Keep listening quietly until user speaks or clicks stop
+            } else if (errCode !== 'aborted') {
+              showMicGuidance(
+                '語音辨識暫時中斷',
+                '請再點一次「開始說話」重試，或直接使用下方文字框輸入。',
+                `診斷 (${nowStr})：SpeechRecognition error = ${errCode}`
+              );
+              stopListening(false);
+            }
+          };
+
+          rec.onend = () => {
+            if (silenceTimeout) clearTimeout(silenceTimeout);
+            if (typeof opts.onFinished === 'function') opts.onFinished();
+            if (state.recognitionActive && state.mode === 'listening') {
+              const spoken = (state.finalTranscript + state.interimTranscript).trim();
+              if (spoken) {
+                stopListening(true);
+              } else {
+                stopListening(false);
+              }
+            }
+          };
+
+          rec.start();
+          return true;
+        } catch (err) {
+          if (typeof opts.onFinished === 'function') opts.onFinished();
+          const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+          showMicGuidance(
+            '語音辨識無法啟動',
+            '請直接使用下方文字框輸入內容與顧問對話。',
+            `診斷 (${nowStr})：${err && err.name ? err.name : 'StartError'}${err && err.message ? ' - ' + err.message : ''}`
+          );
+          stopListening(false);
+          return false;
+        }
+      }
+
       async function startListening(isRetry) {
         stopSpeaking();
         if (!isRetry) hideMicGuidance();
@@ -1151,6 +1334,24 @@
           retryMicBtn.disabled = false;
           retryMicBtn.textContent = '重新請求麥克風';
         };
+
+        const isIOS = isIOSDevice();
+        const isSafari = isSafariBrowser();
+        const hasSpeechRecognition = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+        // CRITICAL FIX FOR iOS / SAFARI:
+        // 1. WebKit requires webkitSpeechRecognition.start() to run synchronously inside the click gesture
+        //    (calling `await getUserMedia()` first drops user activation and triggers `service-not-allowed`).
+        // 2. iOS AVAudioSession cannot hold getUserMedia + SFSpeechRecognizer simultaneously;
+        //    holding a MediaStream causes SpeechRecognition to fail with `not-allowed` / `service-not-allowed`.
+        if ((isIOS || isSafari) && hasSpeechRecognition) {
+          stopAudioStream();
+          launchSpeechRecognition({
+            onStarted: resetRetryBtn,
+            onFinished: resetRetryBtn
+          });
+          return;
+        }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           resetRetryBtn();
@@ -1199,7 +1400,7 @@
           return;
         }
 
-        // 1. Request Microphone Permission & Wire Web Audio API
+        // 1. Request Microphone Permission & Wire Web Audio API (Desktop Chrome / Edge / Firefox)
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           resetRetryBtn();
@@ -1229,8 +1430,6 @@
           const errMsg = (err && err.message) ? err.message : '';
           const denied = errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError';
           const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
-
-          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
           const inPreviewFrame = window.self !== window.top;
 
           if (denied && inPreviewFrame) {
@@ -1271,93 +1470,7 @@
         }
 
         // 2. Start Real-Time Browser Speech Recognition
-        setMode('listening');
-        state.finalTranscript = '';
-        state.interimTranscript = '';
-
-        const SpeechRecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognitionClass) {
-          showMicGuidance(
-            '麥克風聲波已啟動，但瀏覽器不支援語音轉文字',
-            '你可以看到聲波隨聲音即時跳動；若要與顧問對話，請在下方文字框輸入內容（建議使用 Chrome 或 Edge 體驗完整語音辨識）。'
-          );
-          return;
-        }
-
-        try {
-          const rec = new SpeechRecognitionClass();
-          rec.lang = 'zh-TW';
-          rec.continuous = true;
-          rec.interimResults = true;
-          state.recognition = rec;
-          state.recognitionActive = true;
-
-          userSubtitleWrap.classList.remove('hidden');
-          liveRecTag.classList.remove('hidden');
-          userSubtitleText.textContent = '正在聆聽⋯';
-
-          let silenceTimeout = null;
-
-          rec.onresult = (event) => {
-            let finalStr = '';
-            let interimStr = '';
-            for (let i = 0; i < event.results.length; i++) {
-              const res = event.results[i];
-              if (res.isFinal) {
-                finalStr += res[0].transcript;
-              } else {
-                interimStr += res[0].transcript;
-              }
-            }
-            state.finalTranscript = finalStr;
-            state.interimTranscript = interimStr;
-            const combined = (finalStr + interimStr).trim();
-            if (combined) {
-              userSubtitleText.textContent = combined;
-            }
-
-            // Auto-submit smoothly after 1.7s of silence once user has spoken
-            if (silenceTimeout) clearTimeout(silenceTimeout);
-            if (combined.length > 0) {
-              silenceTimeout = setTimeout(() => {
-                if (state.recognitionActive && state.mode === 'listening') {
-                  stopListening(true);
-                }
-              }, 1700);
-            }
-          };
-
-          rec.onerror = (event) => {
-            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-              showMicGuidance(
-                '語音辨識權限受限',
-                '瀏覽器阻擋了語音辨識存取。請檢查網址列麥克風權限，或直接使用下方文字框輸入。'
-              );
-              stopListening(false);
-            } else if (event.error === 'no-speech') {
-              // Keep listening quietly until user speaks or clicks stop
-            }
-          };
-
-          rec.onend = () => {
-            if (silenceTimeout) clearTimeout(silenceTimeout);
-            if (state.recognitionActive && state.mode === 'listening') {
-              const spoken = (state.finalTranscript + state.interimTranscript).trim();
-              if (spoken) {
-                stopListening(true);
-              } else {
-                stopListening(false);
-              }
-            }
-          };
-
-          rec.start();
-        } catch (err) {
-          showMicGuidance(
-            '語音辨識無法啟動',
-            '即時聲波仍可運作，請使用下方文字框輸入內容與顧問對話。'
-          );
-        }
+        launchSpeechRecognition();
       }
 
       // =========================================================================

@@ -1,0 +1,2134 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AURA — 電影感即時聲波語音顧問</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+TC:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #05060a;
+      --bg-surface: rgba(13, 16, 26, 0.72);
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-glow: rgba(125, 211, 252, 0.28);
+      --text-primary: #f4f6fb;
+      --text-secondary: #98a2b3;
+      --text-muted: #667085;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-void);
+      color: var(--text-primary);
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle cinematic film grain & vignette */
+    .cinema-vignette {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(28, 38, 66, 0.28) 0%, rgba(7, 9, 15, 0.86) 58%, rgba(3, 4, 7, 0.98) 100%);
+    }
+
+    .glass-panel {
+      background: rgba(10, 13, 21, 0.78);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .glass-pill {
+      background: rgba(15, 19, 31, 0.68);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    /* Custom subtle scrollbar */
+    .thin-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    /* Primary mic button pulse ring */
+    @keyframes subtlePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35), 0 0 28px rgba(56, 189, 248, 0.22); }
+      50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0), 0 0 38px rgba(45, 212, 191, 0.35); }
+    }
+    .mic-listening {
+      animation: subtlePulse 2.1s infinite ease-in-out;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Status dot pulse */
+    @keyframes dotBeat {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.35); opacity: 1; }
+    }
+    .status-dot-active {
+      animation: dotBeat 1.5s infinite ease-in-out;
+    }
+
+    /* Toast styling */
+    #toast-container {
+      pointer-events: none;
+    }
+    .toast-item {
+      pointer-events: auto;
+      animation: fadeSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="cinema-vignette select-none">
+
+  <!-- Full-bleed Ambient & Core Waveform Canvas -->
+  <canvas id="wave-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-0"></canvas>
+
+  <!-- Main App Shell -->
+  <div class="relative z-10 flex flex-col h-full w-full overflow-hidden">
+
+    <!-- Minimalist Top Navigation Bar -->
+    <header class="flex items-center justify-between px-4 sm:px-7 py-3.5 border-b border-white/[0.06] bg-black/20 backdrop-blur-md shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-7 h-7 rounded-full border border-white/15 bg-white/[0.04] flex items-center justify-center shrink-0">
+          <div id="brand-core-dot" class="w-2.5 h-2.5 rounded-full bg-sky-300 shadow-[0_0_12px_rgba(125,211,252,0.85)] transition-colors duration-500"></div>
+        </div>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="text-sm font-medium tracking-[0.22em] text-white/95 uppercase shrink-0">AURA</span>
+          <span class="hidden sm:inline text-white/20">/</span>
+          <button id="engine-info-btn" type="button" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-normal text-amber-200/90 bg-amber-400/[0.08] border border-amber-300/20 hover:bg-amber-400/15 transition shrink-0" title="查看 Canvas AI 執行模式說明">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0"></span>
+            <span class="sm:hidden">本機模式</span>
+            <span class="hidden sm:inline">本機顧問模式・Canvas 預覽</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Action Controls -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Voice Readout Toggle -->
+        <button id="tts-toggle-btn" type="button" class="glass-pill flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs text-white/80 hover:text-white hover:border-white/20 transition" title="切換語音朗讀">
+          <i id="tts-icon" data-lucide="volume-2" class="w-3.5 h-3.5 text-sky-300"></i>
+          <span id="tts-label" class="hidden md:inline">語音開啟</span>
+        </button>
+
+        <!-- Voice Settings Popover Trigger -->
+        <button id="voice-settings-btn" type="button" class="glass-pill p-1.5 sm:px-2.5 sm:py-1.5 rounded-full text-xs text-white/75 hover:text-white hover:border-white/20 transition flex items-center gap-1.5" title="選擇中文語音">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+        </button>
+
+        <!-- Memory Drawer Toggle -->
+        <button id="open-memory-btn" type="button" class="glass-pill flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs text-white/85 hover:text-white hover:border-white/20 transition">
+          <i data-lucide="brain" class="w-3.5 h-3.5 text-violet-300"></i>
+          <span class="hidden sm:inline">它記得我什麼</span>
+          <span id="memory-count-badge" class="px-1.5 py-0.5 text-[10px] rounded-full bg-white/10 text-white/80 font-medium">0</span>
+        </button>
+
+        <!-- Task Queue Drawer Toggle -->
+        <button id="open-tasks-btn" type="button" class="glass-pill flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs text-white/85 hover:text-white hover:border-white/20 transition">
+          <i data-lucide="list-checks" class="w-3.5 h-3.5 text-emerald-300"></i>
+          <span class="hidden sm:inline">任務佇列</span>
+          <span id="task-count-badge" class="px-1.5 py-0.5 text-[10px] rounded-full bg-white/10 text-white/80 font-medium">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid (Center Stage + Optional Desktop Side Panel) -->
+    <div class="relative flex-1 flex overflow-hidden">
+
+      <!-- Center Cinematic Core Stage -->
+      <main class="flex-1 flex flex-col items-center justify-between px-4 sm:px-8 py-5 sm:py-7 overflow-y-auto thin-scroll">
+
+        <!-- Top State Indicator & Live Audio Telemetry -->
+        <div class="flex flex-col items-center gap-2 mt-1">
+          <div id="state-pill" class="glass-pill flex items-center gap-2.5 px-4 py-1.5 rounded-full transition-all duration-500">
+            <span id="state-dot" class="w-2 h-2 rounded-full bg-sky-300 transition-colors duration-300"></span>
+            <span id="state-text" class="text-xs tracking-[0.18em] text-white/90 font-medium">待機</span>
+            <span id="audio-meter-text" class="text-[11px] font-mono text-white/45 hidden">0 dB</span>
+          </div>
+          <p id="state-subhint" class="text-[11px] text-white/40 tracking-wide text-center">
+            點擊下方「開始說話」啟動即時聲波，或直接輸入你的想法
+          </p>
+        </div>
+
+        <!-- Spacer for the Central Glowing Waveform Core (drawn on #wave-canvas) -->
+        <div id="core-stage-anchor" class="w-full max-w-2xl flex-1 min-h-[200px] sm:min-h-[260px] flex flex-col items-center justify-end pb-4">
+          <!-- Subtitle & Consultant Editorial Output Area -->
+          <div class="w-full max-w-xl space-y-3 mt-auto">
+
+            <!-- User Live Subtitle -->
+            <div id="user-subtitle-wrap" class="hidden text-center px-3 animate-fade-up">
+              <div class="inline-flex items-center gap-1.5 text-[10px] tracking-[0.18em] uppercase text-sky-300/75 mb-1">
+                <span>你說</span>
+                <span id="live-rec-tag" class="hidden px-1.5 py-0.5 rounded bg-sky-400/15 text-sky-200 text-[9px]">即時辨識中</span>
+              </div>
+              <p id="user-subtitle-text" class="text-sm sm:text-base text-white/80 font-light leading-relaxed select-text"></p>
+            </div>
+
+            <!-- Consultant Response Display -->
+            <div id="consultant-card" class="hidden glass-panel rounded-2xl p-4 sm:p-5 shadow-[0_16px_50px_rgba(0,0,0,0.55)] animate-fade-up select-text">
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] tracking-[0.2em] uppercase text-amber-200/80 font-medium">顧問判斷</span>
+                  <span id="memory-applied-badge" class="hidden items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-violet-400/15 text-violet-200 border border-violet-300/20">
+                    <i data-lucide="sparkles" class="w-2.5 h-2.5"></i>
+                    <span>已套用個人記憶</span>
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button id="replay-speech-btn" type="button" class="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/[0.06] transition" title="重播語音">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button id="stop-speech-btn" type="button" class="hidden p-1.5 rounded-lg text-amber-300/80 hover:text-amber-200 hover:bg-amber-400/10 transition" title="停止朗讀">
+                    <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+              <p id="consultant-judgment" class="text-sm sm:text-[15px] text-white/95 font-normal leading-relaxed"></p>
+              <div id="consultant-next-wrap" class="mt-3 pt-3 border-t border-white/[0.07] flex items-start gap-2">
+                <span class="text-[10px] tracking-[0.14em] uppercase text-sky-300/80 font-medium shrink-0 mt-0.5">下一步</span>
+                <p id="consultant-next" class="text-xs sm:text-sm text-white/75 leading-relaxed"></p>
+              </div>
+            </div>
+
+            <!-- Microphone Permission Denied / Unsupported Guidance Card -->
+            <div id="mic-guidance-card" class="hidden glass-panel rounded-2xl p-4 border-amber-300/25 bg-amber-950/20 animate-fade-up">
+              <div class="flex items-start gap-3">
+                <div class="p-2 rounded-xl bg-amber-400/10 text-amber-300 shrink-0">
+                  <i data-lucide="mic-off" class="w-4 h-4"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h3 id="mic-guidance-title" class="text-xs sm:text-sm font-medium text-amber-100">無法取得麥克風權限</h3>
+                  <p id="mic-guidance-desc" class="text-xs text-white/70 mt-1 leading-relaxed">
+                    請點擊瀏覽器網址列左側的「鎖頭」或「麥克風」圖示，將麥克風權限設為允許後再試一次；你也可以直接用下方文字框與顧問對話。
+                  </p>
+                  <p id="mic-guidance-diag" class="hidden text-[11px] font-mono text-amber-200/70 mt-1.5 bg-black/30 rounded-lg px-2.5 py-1.5 border border-amber-300/15"></p>
+                  <div class="flex flex-wrap items-center gap-2 mt-3">
+                    <button id="retry-mic-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-400/15 text-amber-100 border border-amber-300/25 hover:bg-amber-400/25 transition">
+                      重新請求麥克風
+                    </button>
+                    <button id="focus-text-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs text-white/75 bg-white/[0.06] hover:bg-white/10 transition">
+                      改用文字輸入
+                    </button>
+                    <button id="dismiss-mic-guidance-btn" type="button" class="ml-auto text-[11px] text-white/45 hover:text-white/80 transition">
+                      關閉
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Bottom Action Dock: Primary Voice Trigger + Integrated Text Fallback -->
+        <div class="w-full max-w-xl flex flex-col items-center gap-3 pb-1 shrink-0">
+          <!-- Primary Cinematic Speak Button -->
+          <div class="flex items-center gap-3">
+            <button id="speak-btn" type="button" class="group relative flex items-center gap-3 px-7 py-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.13] border border-white/20 text-white text-sm font-medium tracking-[0.12em] transition-all duration-300 shadow-[0_0_32px_rgba(125,211,252,0.16)] active:scale-[0.98]">
+              <span id="speak-btn-icon-wrap" class="flex items-center justify-center w-6 h-6 rounded-full bg-sky-400/20 text-sky-300 transition-colors">
+                <i id="speak-btn-icon" data-lucide="mic" class="w-3.5 h-3.5"></i>
+              </span>
+              <span id="speak-btn-label">開始說話</span>
+            </button>
+          </div>
+
+          <!-- Always-Ready Minimal Text Input (Fallback & Quick Command) -->
+          <form id="text-input-form" class="w-full flex items-center gap-2 glass-pill rounded-full px-3.5 py-1.5 focus-within:border-sky-300/40 transition">
+            <input
+              id="text-input"
+              type="text"
+              autocomplete="off"
+              placeholder="不方便開口？直接輸入想法、偏好或任務需求..."
+              class="flex-1 bg-transparent border-none outline-none text-xs sm:text-sm text-white/90 placeholder-white/35 py-1.5 px-1"
+            />
+            <button id="send-text-btn" type="submit" class="p-2 rounded-full text-white/60 hover:text-sky-300 hover:bg-white/[0.07] transition shrink-0" title="送出">
+              <i data-lucide="arrow-up" class="w-4 h-4"></i>
+            </button>
+          </form>
+        </div>
+
+      </main>
+
+      <!-- Slide-over Drawer Backdrop (Mobile & Desktop overlay) -->
+      <div id="drawer-backdrop" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-30 transition-opacity"></div>
+
+      <!-- Drawer 1: Memory Vault (它記得我什麼) -->
+      <aside id="memory-drawer" class="fixed top-0 right-0 h-full w-full max-w-sm glass-panel border-l border-white/10 z-40 transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="brain" class="w-4 h-4 text-violet-300"></i>
+            <h2 class="text-sm font-medium tracking-wide text-white/95">它記得我什麼</h2>
+          </div>
+          <button id="close-memory-btn" type="button" class="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/[0.08] transition" title="關閉">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="px-5 py-3 border-b border-white/[0.06] bg-white/[0.02] flex items-center justify-between gap-2">
+          <span class="text-[11px] text-white/50">儲存於瀏覽器本機 (localStorage)</span>
+          <div class="flex items-center gap-2">
+            <button id="toggle-add-memory-btn" type="button" class="text-[11px] text-sky-300/90 hover:text-sky-200 transition">+ 新增</button>
+            <button id="clear-memories-btn" type="button" class="text-[11px] text-rose-300/75 hover:text-rose-200 transition hidden">全部清除</button>
+          </div>
+        </div>
+
+        <!-- Inline Confirm Clear Memories -->
+        <div id="confirm-clear-memories" class="hidden px-5 py-2.5 bg-rose-950/35 border-b border-rose-400/20 flex items-center justify-between gap-2">
+          <span class="text-xs text-rose-200">確定清除所有本機記憶？</span>
+          <div class="flex items-center gap-2">
+            <button id="confirm-clear-memories-yes" type="button" class="px-2.5 py-1 rounded text-[11px] bg-rose-500/30 text-rose-100 hover:bg-rose-500/45 transition">確認</button>
+            <button id="confirm-clear-memories-no" type="button" class="px-2.5 py-1 rounded text-[11px] bg-white/10 text-white/75 hover:bg-white/15 transition">取消</button>
+          </div>
+        </div>
+
+        <!-- Manual Add Memory Inline Form -->
+        <form id="manual-memory-form" class="hidden px-5 py-3 border-b border-white/[0.08] bg-white/[0.02] space-y-2">
+          <div class="flex items-center gap-2">
+            <select id="manual-memory-category" class="bg-black/40 border border-white/15 rounded-lg px-2 py-1.5 text-xs text-white/85 outline-none">
+              <option value="偏好">偏好</option>
+              <option value="審美">審美</option>
+              <option value="事實">重要事實</option>
+            </select>
+            <input id="manual-memory-input" type="text" placeholder="例：偏好極簡深色設計、目前在台北創業" class="flex-1 bg-black/40 border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-white/90 placeholder-white/35 outline-none focus:border-violet-400/50" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button id="cancel-add-memory-btn" type="button" class="px-2.5 py-1 rounded-lg text-[11px] text-white/55 hover:text-white transition">取消</button>
+            <button type="submit" class="px-3 py-1 rounded-lg text-[11px] font-medium bg-violet-400/20 text-violet-100 border border-violet-300/25 hover:bg-violet-400/30 transition">儲存記憶</button>
+          </div>
+        </form>
+
+        <!-- Memory List -->
+        <div id="memory-list" class="flex-1 overflow-y-auto thin-scroll p-4 space-y-2.5 select-text"></div>
+      </aside>
+
+      <!-- Drawer 2: Task Queue (任務佇列) -->
+      <aside id="tasks-drawer" class="fixed top-0 right-0 h-full w-full max-w-md glass-panel border-l border-white/10 z-40 transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="list-checks" class="w-4 h-4 text-emerald-300"></i>
+            <h2 class="text-sm font-medium tracking-wide text-white/95">任務佇列</h2>
+          </div>
+          <button id="close-tasks-btn" type="button" class="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/[0.08] transition" title="關閉">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Task Filter Tabs -->
+        <div class="px-5 py-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2">
+          <div id="task-filter-bar" class="flex items-center gap-1">
+            <button type="button" data-filter="all" class="task-filter-btn px-2.5 py-1 rounded-full text-[11px] bg-white/15 text-white transition">全部</button>
+            <button type="button" data-filter="pending" class="task-filter-btn px-2.5 py-1 rounded-full text-[11px] text-white/55 hover:text-white transition">待處理</button>
+            <button type="button" data-filter="in_progress" class="task-filter-btn px-2.5 py-1 rounded-full text-[11px] text-white/55 hover:text-white transition">進行中</button>
+            <button type="button" data-filter="done" class="task-filter-btn px-2.5 py-1 rounded-full text-[11px] text-white/55 hover:text-white transition">完成</button>
+          </div>
+          <button id="clear-tasks-btn" type="button" class="text-[11px] text-white/45 hover:text-rose-200 transition hidden">清空</button>
+        </div>
+
+        <!-- Inline Confirm Clear Tasks -->
+        <div id="confirm-clear-tasks" class="hidden px-5 py-2.5 bg-rose-950/35 border-b border-rose-400/20 flex items-center justify-between gap-2">
+          <span class="text-xs text-rose-200">確定清空所有任務卡？</span>
+          <div class="flex items-center gap-2">
+            <button id="confirm-clear-tasks-yes" type="button" class="px-2.5 py-1 rounded text-[11px] bg-rose-500/30 text-rose-100 hover:bg-rose-500/45 transition">確認</button>
+            <button id="confirm-clear-tasks-no" type="button" class="px-2.5 py-1 rounded text-[11px] bg-white/10 text-white/75 hover:bg-white/15 transition">取消</button>
+          </div>
+        </div>
+
+        <!-- Task List -->
+        <div id="task-list" class="flex-1 overflow-y-auto thin-scroll p-4 space-y-3 select-text"></div>
+      </aside>
+
+    </div>
+  </div>
+
+  <!-- Engine Mode Info Modal -->
+  <div id="engine-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-white/15 animate-fade-up">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-300"></span>
+          <h3 class="text-sm font-medium text-white">Canvas 執行模式說明</h3>
+        </div>
+        <button id="close-engine-modal-btn" type="button" class="p-1 rounded-lg text-white/50 hover:text-white transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5 text-xs sm:text-[13px] text-white/75 leading-relaxed">
+        <p>
+          目前在 Canvas 獨立預覽中無法直接免金鑰呼叫外部 Gemini 雲端模型，因此本應用已內建<span class="text-white font-medium">本機顧問推理引擎</span>，讓你無需 API Key 即可立即體驗完整流程：
+        </p>
+        <div class="rounded-xl bg-white/[0.04] border border-white/[0.07] p-3 space-y-1.5 text-xs">
+          <p class="text-sky-200/90">• 即時麥克風聲波（Web Audio API）與瀏覽器語音辨識：完整運作</p>
+          <p class="text-emerald-200/90">• 自然中文語音朗讀、本機記憶庫、自動任務卡回填：完整運作</p>
+          <p class="text-amber-200/90">• 雲端大型語言模型深度生成：目前以本機顧問邏輯模擬，若於支援 Add Gemini features 的環境啟用即可升級</p>
+        </div>
+      </div>
+      <div class="mt-4 flex justify-end">
+        <button id="engine-modal-ok-btn" type="button" class="px-4 py-1.5 rounded-full text-xs font-medium bg-white/12 hover:bg-white/20 text-white transition">
+          知道了
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Voice Settings Modal -->
+  <div id="voice-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="glass-panel rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-white/15 animate-fade-up">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-sm font-medium text-white">語音合成設定</h3>
+        <button id="close-voice-modal-btn" type="button" class="p-1 rounded-lg text-white/50 hover:text-white transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <label for="voice-select" class="block text-[11px] text-white/55 mb-1.5">中文語音（已自動優先挑選自然人聲）</label>
+          <select id="voice-select" class="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white/90 outline-none focus:border-sky-400/50"></select>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[11px] text-white/55 mb-1">
+            <span>語速（沉穩顧問節奏）</span>
+            <span id="rate-val" class="font-mono text-white/80">0.98x</span>
+          </div>
+          <input id="voice-rate" type="range" min="0.8" max="1.25" step="0.02" value="0.98" class="w-full accent-sky-400" />
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <button id="test-voice-btn" type="button" class="px-3.5 py-1.5 rounded-full text-xs bg-sky-400/15 text-sky-200 border border-sky-300/25 hover:bg-sky-400/25 transition">
+            試聽語音
+          </button>
+          <button id="voice-modal-done-btn" type="button" class="px-4 py-1.5 rounded-full text-xs bg-white/12 hover:bg-white/20 text-white transition">
+            完成
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 w-full max-w-xs px-4"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. Storage Keys & Safe LocalStorage Helpers
+      // =========================================================================
+      const MEMORY_KEY = 'aura_consultant_memories_v1';
+      const TASK_KEY = 'aura_consultant_tasks_v1';
+      const PREF_KEY = 'aura_consultant_prefs_v1';
+
+      function safeReadStorage(key, fallback) {
+        try {
+          const raw = window.localStorage.getItem(key);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          return parsed !== null && parsed !== undefined ? parsed : fallback;
+        } catch (err) {
+          return fallback;
+        }
+      }
+
+      function safeWriteStorage(key, value) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(value));
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      // =========================================================================
+      // 2. App State
+      // =========================================================================
+      const state = {
+        mode: 'idle', // 'idle' | 'listening' | 'thinking' | 'responding'
+        memories: safeReadStorage(MEMORY_KEY, []),
+        tasks: safeReadStorage(TASK_KEY, []),
+        prefs: safeReadStorage(PREF_KEY, { ttsEnabled: true, voiceURI: '', rate: 0.98 }),
+        taskFilter: 'all',
+        expandedTaskIds: new Set(),
+        lastSpokenText: '',
+        speechPulse: 0,
+        voices: [],
+        selectedVoice: null,
+        activeDrawer: null, // 'memory' | 'tasks' | null
+        // Audio / Recognition handles
+        audioCtx: null,
+        analyser: null,
+        mediaStream: null,
+        freqData: null,
+        timeData: null,
+        recognition: null,
+        recognitionActive: false,
+        interimTranscript: '',
+        finalTranscript: '',
+        thinkingTimer: null,
+        speechInterval: null
+      };
+
+      // =========================================================================
+      // 3. DOM References
+      // =========================================================================
+      const canvas = document.getElementById('wave-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const brandCoreDot = document.getElementById('brand-core-dot');
+      const statePill = document.getElementById('state-pill');
+      const stateDot = document.getElementById('state-dot');
+      const stateText = document.getElementById('state-text');
+      const audioMeterText = document.getElementById('audio-meter-text');
+      const stateSubhint = document.getElementById('state-subhint');
+
+      const speakBtn = document.getElementById('speak-btn');
+      const speakBtnIconWrap = document.getElementById('speak-btn-icon-wrap');
+      const speakBtnIcon = document.getElementById('speak-btn-icon');
+      const speakBtnLabel = document.getElementById('speak-btn-label');
+
+      const textInputForm = document.getElementById('text-input-form');
+      const textInput = document.getElementById('text-input');
+
+      const userSubtitleWrap = document.getElementById('user-subtitle-wrap');
+      const liveRecTag = document.getElementById('live-rec-tag');
+      const userSubtitleText = document.getElementById('user-subtitle-text');
+
+      const consultantCard = document.getElementById('consultant-card');
+      const consultantJudgment = document.getElementById('consultant-judgment');
+      const consultantNextWrap = document.getElementById('consultant-next-wrap');
+      const consultantNext = document.getElementById('consultant-next');
+      const memoryAppliedBadge = document.getElementById('memory-applied-badge');
+      const replaySpeechBtn = document.getElementById('replay-speech-btn');
+      const stopSpeechBtn = document.getElementById('stop-speech-btn');
+
+      const micGuidanceCard = document.getElementById('mic-guidance-card');
+      const micGuidanceTitle = document.getElementById('mic-guidance-title');
+      const micGuidanceDesc = document.getElementById('mic-guidance-desc');
+      const micGuidanceDiag = document.getElementById('mic-guidance-diag');
+      const retryMicBtn = document.getElementById('retry-mic-btn');
+      const focusTextBtn = document.getElementById('focus-text-btn');
+      const dismissMicGuidanceBtn = document.getElementById('dismiss-mic-guidance-btn');
+
+      const ttsToggleBtn = document.getElementById('tts-toggle-btn');
+      const ttsIcon = document.getElementById('tts-icon');
+      const ttsLabel = document.getElementById('tts-label');
+
+      const drawerBackdrop = document.getElementById('drawer-backdrop');
+      const memoryDrawer = document.getElementById('memory-drawer');
+      const tasksDrawer = document.getElementById('tasks-drawer');
+      const openMemoryBtn = document.getElementById('open-memory-btn');
+      const closeMemoryBtn = document.getElementById('close-memory-btn');
+      const openTasksBtn = document.getElementById('open-tasks-btn');
+      const closeTasksBtn = document.getElementById('close-tasks-btn');
+
+      const memoryCountBadge = document.getElementById('memory-count-badge');
+      const taskCountBadge = document.getElementById('task-count-badge');
+      const memoryList = document.getElementById('memory-list');
+      const taskList = document.getElementById('task-list');
+
+      const toggleAddMemoryBtn = document.getElementById('toggle-add-memory-btn');
+      const manualMemoryForm = document.getElementById('manual-memory-form');
+      const manualMemoryCategory = document.getElementById('manual-memory-category');
+      const manualMemoryInput = document.getElementById('manual-memory-input');
+      const cancelAddMemoryBtn = document.getElementById('cancel-add-memory-btn');
+
+      const clearMemoriesBtn = document.getElementById('clear-memories-btn');
+      const confirmClearMemories = document.getElementById('confirm-clear-memories');
+      const confirmClearMemoriesYes = document.getElementById('confirm-clear-memories-yes');
+      const confirmClearMemoriesNo = document.getElementById('confirm-clear-memories-no');
+
+      const clearTasksBtn = document.getElementById('clear-tasks-btn');
+      const confirmClearTasks = document.getElementById('confirm-clear-tasks');
+      const confirmClearTasksYes = document.getElementById('confirm-clear-tasks-yes');
+      const confirmClearTasksNo = document.getElementById('confirm-clear-tasks-no');
+      const taskFilterBar = document.getElementById('task-filter-bar');
+
+      const engineInfoBtn = document.getElementById('engine-info-btn');
+      const engineModal = document.getElementById('engine-modal');
+      const closeEngineModalBtn = document.getElementById('close-engine-modal-btn');
+      const engineModalOkBtn = document.getElementById('engine-modal-ok-btn');
+
+      const voiceSettingsBtn = document.getElementById('voice-settings-btn');
+      const voiceModal = document.getElementById('voice-modal');
+      const closeVoiceModalBtn = document.getElementById('close-voice-modal-btn');
+      const voiceModalDoneBtn = document.getElementById('voice-modal-done-btn');
+      const voiceSelect = document.getElementById('voice-select');
+      const voiceRate = document.getElementById('voice-rate');
+      const rateVal = document.getElementById('rate-val');
+      const testVoiceBtn = document.getElementById('test-voice-btn');
+
+      const toastContainer = document.getElementById('toast-container');
+
+      // =========================================================================
+      // 4. Toast Notification Utility
+      // =========================================================================
+      function showToast(message, tone) {
+        const el = document.createElement('div');
+        const borderClass =
+          tone === 'memory'
+            ? 'border-violet-400/30 text-violet-100'
+            : tone === 'task'
+            ? 'border-emerald-400/30 text-emerald-100'
+            : tone === 'warn'
+            ? 'border-amber-400/30 text-amber-100'
+            : 'border-white/15 text-white/90';
+
+        el.className = `toast-item glass-pill px-4 py-2 rounded-full text-xs shadow-lg ${borderClass}`;
+        el.textContent = message;
+        toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(6px)';
+          el.style.transition = 'all 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2800);
+      }
+
+      // =========================================================================
+      // 5. State Visual Management (待機 / 聆聽 / 思考 / 回應)
+      // =========================================================================
+      const MODE_META = {
+        idle: {
+          label: '待機',
+          dotClass: 'bg-sky-300',
+          hint: '點擊下方「開始說話」啟動即時聲波，或直接輸入你的想法',
+          btnLabel: '開始說話',
+          btnIcon: 'mic'
+        },
+        listening: {
+          label: '聆聽',
+          dotClass: 'bg-teal-300 status-dot-active',
+          hint: '正在讀取你的即時聲音與語音字幕⋯ 說完稍停或點擊送出',
+          btnLabel: '完成說話',
+          btnIcon: 'square'
+        },
+        thinking: {
+          label: '思考',
+          dotClass: 'bg-violet-400 status-dot-active',
+          hint: '正在結合你的背景記憶與任務脈絡形成判斷⋯',
+          btnLabel: '思考中⋯',
+          btnIcon: 'loader-2'
+        },
+        responding: {
+          label: '回應',
+          dotClass: 'bg-amber-300 status-dot-active',
+          hint: '顧問正在回覆，聲波隨語音節奏律動',
+          btnLabel: '中斷並說話',
+          btnIcon: 'mic'
+        }
+      };
+
+      function setMode(newMode) {
+        state.mode = newMode;
+        const meta = MODE_META[newMode] || MODE_META.idle;
+
+        stateText.textContent = meta.label;
+        stateDot.className = `w-2 h-2 rounded-full transition-colors duration-300 ${meta.dotClass}`;
+        brandCoreDot.className = `w-2.5 h-2.5 rounded-full transition-colors duration-500 ${
+          newMode === 'listening'
+            ? 'bg-teal-300 shadow-[0_0_12px_rgba(45,212,191,0.9)]'
+            : newMode === 'thinking'
+            ? 'bg-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.9)]'
+            : newMode === 'responding'
+            ? 'bg-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.9)]'
+            : 'bg-sky-300 shadow-[0_0_12px_rgba(125,211,252,0.85)]'
+        }`;
+        stateSubhint.textContent = meta.hint;
+
+        if (newMode === 'listening') {
+          audioMeterText.classList.remove('hidden');
+          speakBtn.classList.add('mic-listening', 'border-teal-300/50', 'bg-teal-400/15');
+          speakBtnIconWrap.className = 'flex items-center justify-center w-6 h-6 rounded-full bg-teal-400/25 text-teal-200 transition-colors';
+        } else {
+          audioMeterText.classList.add('hidden');
+          speakBtn.classList.remove('mic-listening', 'border-teal-300/50', 'bg-teal-400/15');
+          speakBtnIconWrap.className = 'flex items-center justify-center w-6 h-6 rounded-full bg-sky-400/20 text-sky-300 transition-colors';
+        }
+
+        speakBtnLabel.textContent = meta.btnLabel;
+        speakBtn.disabled = newMode === 'thinking';
+        speakBtn.style.opacity = newMode === 'thinking' ? '0.65' : '1';
+
+        // Update icon safely
+        speakBtnIconWrap.innerHTML = `<i data-lucide="${meta.btnIcon}" class="w-3.5 h-3.5 ${newMode === 'thinking' ? 'animate-spin' : ''}"></i>`;
+        if (window.lucide) window.lucide.createIcons();
+
+        if (newMode === 'responding') {
+          stopSpeechBtn.classList.remove('hidden');
+        } else {
+          stopSpeechBtn.classList.add('hidden');
+        }
+      }
+
+      // =========================================================================
+      // 6. Cinematic Real-Time Waveform Core (Canvas 2D + Web Audio API)
+      // =========================================================================
+      const visual = {
+        width: 0,
+        height: 0,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        energy: 0,
+        smoothEnergy: 0,
+        ripples: [],
+        lastRippleTime: 0,
+        colorCurrent: { r: 110, g: 195, b: 255 },
+        colorSecondary: { r: 129, g: 140, b: 248 }
+      };
+
+      const MODE_COLORS = {
+        idle: { primary: { r: 115, g: 198, b: 255 }, secondary: { r: 129, g: 140, b: 248 } },
+        listening: { primary: { r: 45, g: 212, b: 191 }, secondary: { r: 56, g: 189, b: 248 } },
+        thinking: { primary: { r: 167, g: 139, b: 250 }, secondary: { r: 245, g: 158, b: 11 } },
+        responding: { primary: { r: 251, g: 191, b: 36 }, secondary: { r: 56, g: 189, b: 248 } }
+      };
+
+      function resizeCanvas() {
+        visual.width = window.innerWidth;
+        visual.height = window.innerHeight;
+        canvas.width = Math.floor(visual.width * visual.dpr);
+        canvas.height = Math.floor(visual.height * visual.dpr);
+        ctx.setTransform(visual.dpr, 0, 0, visual.dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function renderLoop(now) {
+        const t = now * 0.001;
+        const w = visual.width;
+        const h = visual.height;
+
+        // Center vertically slightly above middle to leave room for subtitles & dock
+        const cx = w * 0.5;
+        const cy = h < 700 ? h * 0.34 : h * 0.38;
+        const baseRadius = Math.min(w, h) * (w < 640 ? 0.16 : 0.145);
+
+        // Smooth color morphing
+        const target = MODE_COLORS[state.mode] || MODE_COLORS.idle;
+        visual.colorCurrent.r = lerp(visual.colorCurrent.r, target.primary.r, 0.05);
+        visual.colorCurrent.g = lerp(visual.colorCurrent.g, target.primary.g, 0.05);
+        visual.colorCurrent.b = lerp(visual.colorCurrent.b, target.primary.b, 0.05);
+
+        visual.colorSecondary.r = lerp(visual.colorSecondary.r, target.secondary.r, 0.05);
+        visual.colorSecondary.g = lerp(visual.colorSecondary.g, target.secondary.g, 0.05);
+        visual.colorSecondary.b = lerp(visual.colorSecondary.b, target.secondary.b, 0.05);
+
+        const c1 = `${Math.round(visual.colorCurrent.r)}, ${Math.round(visual.colorCurrent.g)}, ${Math.round(visual.colorCurrent.b)}`;
+        const c2 = `${Math.round(visual.colorSecondary.r)}, ${Math.round(visual.colorSecondary.g)}, ${Math.round(visual.colorSecondary.b)}`;
+
+        // Compute audio energy based on current mode
+        let targetEnergy = 0;
+        let hasLiveAudio = false;
+
+        if (state.mode === 'listening' && state.analyser && state.freqData && state.timeData) {
+          state.analyser.getByteFrequencyData(state.freqData);
+          state.analyser.getByteTimeDomainData(state.timeData);
+          hasLiveAudio = true;
+
+          let sumSq = 0;
+          for (let i = 0; i < state.timeData.length; i++) {
+            const norm = (state.timeData[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / state.timeData.length);
+          targetEnergy = Math.min(1, rms * 3.8);
+
+          // Update subtle dB telemetry
+          const db = rms > 0.001 ? Math.max(-60, Math.round(20 * Math.log10(rms))) : -60;
+          audioMeterText.textContent = `${db} dB`;
+
+          // Spawn expanding ripple on vocal peaks
+          if (targetEnergy > 0.24 && now - visual.lastRippleTime > 360) {
+            visual.ripples.push({
+              radius: baseRadius * 0.95,
+              alpha: Math.min(0.65, 0.28 + targetEnergy * 0.45),
+              speed: 1.5 + targetEnergy * 2.2
+            });
+            visual.lastRippleTime = now;
+          }
+        } else if (state.mode === 'thinking') {
+          targetEnergy = 0.28 + Math.sin(t * 2.8) * 0.1;
+        } else if (state.mode === 'responding') {
+          // Decay speech boundary pulse + natural vocal cadence
+          state.speechPulse = Math.max(0, state.speechPulse - 0.035);
+          const cadence = (Math.sin(t * 6.5) * 0.5 + 0.5) * 0.26 + (Math.sin(t * 11.3) * 0.5 + 0.5) * 0.14;
+          targetEnergy = Math.min(1, 0.16 + cadence + state.speechPulse * 0.55);
+          if (state.speechPulse > 0.35 && now - visual.lastRippleTime > 520) {
+            visual.ripples.push({
+              radius: baseRadius * 0.98,
+              alpha: 0.35,
+              speed: 1.4
+            });
+            visual.lastRippleTime = now;
+          }
+        } else {
+          // Idle: slow breathing
+          targetEnergy = 0.04 + (Math.sin(t * 1.15) * 0.5 + 0.5) * 0.06;
+        }
+
+        visual.smoothEnergy = lerp(visual.smoothEnergy, targetEnergy, 0.14);
+        const e = visual.smoothEnergy;
+
+        // Clear frame
+        ctx.clearRect(0, 0, w, h);
+
+        // 1. Deep Atmospheric Core Halo
+        const haloRadius = baseRadius * (2.5 + e * 1.15 + Math.sin(t * 0.9) * 0.12);
+        const haloGrad = ctx.createRadialGradient(cx, cy, baseRadius * 0.15, cx, cy, haloRadius);
+        haloGrad.addColorStop(0, `rgba(${c1}, ${0.22 + e * 0.28})`);
+        haloGrad.addColorStop(0.42, `rgba(${c2}, ${0.09 + e * 0.12})`);
+        haloGrad.addColorStop(1, 'rgba(5, 6, 10, 0)');
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 2. Expanding Concentric Ripples
+        for (let i = visual.ripples.length - 1; i >= 0; i--) {
+          const rp = visual.ripples[i];
+          rp.radius += rp.speed;
+          rp.alpha *= 0.972;
+          if (rp.alpha < 0.012 || rp.radius > Math.max(w, h) * 0.65) {
+            visual.ripples.splice(i, 1);
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(cx, cy, rp.radius, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${c1}, ${rp.alpha.toFixed(3)})`;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+        }
+
+        // 3. Horizontal Cinematic Frequency Ribbon (stretches across the stage)
+        const ribbonWidth = Math.min(w * 0.84, 720);
+        const startX = cx - ribbonWidth * 0.5;
+        const layers = 3;
+
+        for (let l = 0; l < layers; l++) {
+          ctx.beginPath();
+          const points = 96;
+          const layerFactor = 1 - l * 0.25;
+          const phase = t * (1.8 + l * 0.65) + l * 1.4;
+
+          for (let i = 0; i <= points; i++) {
+            const p = i / points;
+            const x = startX + p * ribbonWidth;
+            // Taper edges cleanly to zero
+            const envelope = Math.pow(Math.sin(p * Math.PI), 1.7);
+
+            let waveY = 0;
+            if (hasLiveAudio && state.timeData) {
+              const idx = Math.floor(p * (state.timeData.length - 1));
+              const sample = (state.timeData[idx] - 128) / 128;
+              const freqIdx = Math.floor(p * (state.freqData.length * 0.5));
+              const freqBoost = (state.freqData[freqIdx] || 0) / 255;
+              waveY = (sample * 78 + Math.sin(p * 14 + phase) * (8 + freqBoost * 28)) * envelope * layerFactor;
+            } else {
+              const amp = (10 + e * 52) * layerFactor;
+              waveY =
+                (Math.sin(p * 10 + phase) * 0.65 + Math.cos(p * 18 - phase * 1.3) * 0.35) *
+                amp *
+                envelope;
+            }
+
+            const y = cy + waveY;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+
+          ctx.strokeStyle = l === 0 ? `rgba(${c1}, ${0.55 + e * 0.4})` : `rgba(${c2}, ${0.22 + e * 0.2})`;
+          ctx.lineWidth = l === 0 ? 2 : 1.1;
+          ctx.shadowColor = `rgba(${c1}, 0.65)`;
+          ctx.shadowBlur = l === 0 ? 14 : 6;
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+
+        // 4. Central Glowing Organic Ring Core (Audio-Reactive Polar Wave)
+        const breath = Math.sin(t * 1.15) * 4.5;
+        const ringPoints = 120;
+
+        for (let ring = 0; ring < 2; ring++) {
+          ctx.beginPath();
+          const ringScale = ring === 0 ? 1 : 1.14;
+          const rotOffset = state.mode === 'thinking' ? t * (ring === 0 ? 1.4 : -0.9) : t * (ring === 0 ? 0.25 : -0.18);
+
+          for (let i = 0; i <= ringPoints; i++) {
+            const angle = (i / ringPoints) * Math.PI * 2;
+            let disp = 0;
+
+            if (hasLiveAudio && state.freqData) {
+              const bin = Math.floor(((i % (ringPoints / 2)) / (ringPoints / 2)) * (state.freqData.length * 0.45));
+              const mag = (state.freqData[bin] || 0) / 255;
+              disp = mag * (ring === 0 ? 34 : 22) + Math.sin(angle * 4 + rotOffset) * (3 + e * 8);
+            } else if (state.mode === 'thinking') {
+              disp = Math.sin(angle * 3 + rotOffset * 2) * 9 + Math.cos(angle * 5 - rotOffset) * 5;
+            } else if (state.mode === 'responding') {
+              disp =
+                Math.sin(angle * 4 + t * 5) * (6 + e * 18) +
+                Math.cos(angle * 7 - t * 3.2) * (3 + e * 10);
+            } else {
+              disp = Math.sin(angle * 3 + rotOffset) * 2.5 + Math.cos(angle * 2 - rotOffset) * 2;
+            }
+
+            const r = (baseRadius + breath) * ringScale + disp;
+            const px = cx + Math.cos(angle) * r;
+            const py = cy + Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+
+          ctx.closePath();
+          ctx.strokeStyle =
+            ring === 0
+              ? `rgba(${c1}, ${0.72 + e * 0.28})`
+              : `rgba(${c2}, ${0.26 + e * 0.28})`;
+          ctx.lineWidth = ring === 0 ? 2.2 : 1.1;
+          ctx.shadowColor = `rgba(${c1}, 0.8)`;
+          ctx.shadowBlur = ring === 0 ? 18 : 8;
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+
+        // 5. Inner Core Luminous Nucleus
+        const innerR = baseRadius * (0.46 + e * 0.16 + Math.sin(t * 1.15) * 0.03);
+        const nucGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, innerR);
+        nucGrad.addColorStop(0, `rgba(255, 255, 255, ${0.42 + e * 0.35})`);
+        nucGrad.addColorStop(0.45, `rgba(${c1}, ${0.22 + e * 0.3})`);
+        nucGrad.addColorStop(1, `rgba(${c2}, 0)`);
+        ctx.fillStyle = nucGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        requestAnimationFrame(renderLoop);
+      }
+      requestAnimationFrame(renderLoop);
+
+      // =========================================================================
+      // 7. Speech Synthesis (Natural Chinese Voice Picker)
+      // =========================================================================
+      function scoreChineseVoice(v) {
+        const lang = (v.lang || '').toLowerCase();
+        const name = (v.name || '').toLowerCase();
+        if (!lang.startsWith('zh') && !name.includes('chinese') && !name.includes('mandarin') && !name.includes('國語') && !name.includes('中文')) {
+          return -1;
+        }
+        let score = 10;
+        if (lang.includes('tw') || lang.includes('hant')) score += 40;
+        else if (lang.includes('hk')) score += 22;
+        else if (lang.includes('cn') || lang.includes('hans')) score += 18;
+
+        if (name.includes('natural') || name.includes('neural')) score += 35;
+        if (name.includes('hsiaochen') || name.includes('yunjhe') || name.includes('meijia')) score += 28;
+        if (name.includes('google')) score += 20;
+        if (name.includes('microsoft') || name.includes('online')) score += 14;
+        if (!v.localService) score += 6;
+        return score;
+      }
+
+      function populateVoices() {
+        if (!('speechSynthesis' in window)) return;
+        const all = window.speechSynthesis.getVoices() || [];
+        const zhVoices = all
+          .map((v) => ({ voice: v, score: scoreChineseVoice(v) }))
+          .filter((item) => item.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .map((item) => item.voice);
+
+        state.voices = zhVoices.length > 0 ? zhVoices : all.slice(0, 12);
+
+        voiceSelect.innerHTML = '';
+        if (state.voices.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '系統預設語音';
+          voiceSelect.appendChild(opt);
+          state.selectedVoice = null;
+          return;
+        }
+
+        state.voices.forEach((v) => {
+          const opt = document.createElement('option');
+          opt.value = v.voiceURI;
+          opt.textContent = `${v.name} (${v.lang})`;
+          voiceSelect.appendChild(opt);
+        });
+
+        // Restore saved preference or pick highest-scored Chinese voice
+        const saved = state.voices.find((v) => v.voiceURI === state.prefs.voiceURI);
+        state.selectedVoice = saved || state.voices[0];
+        if (state.selectedVoice) {
+          voiceSelect.value = state.selectedVoice.voiceURI;
+        }
+      }
+
+      if ('speechSynthesis' in window) {
+        populateVoices();
+        window.speechSynthesis.onvoiceschanged = populateVoices;
+      }
+
+      function stopSpeaking() {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        if (state.speechInterval) {
+          clearInterval(state.speechInterval);
+          state.speechInterval = null;
+        }
+        state.speechPulse = 0;
+        if (state.mode === 'responding') {
+          setMode('idle');
+        }
+      }
+
+      function speakText(text) {
+        state.lastSpokenText = text;
+        if (!state.prefs.ttsEnabled || !('speechSynthesis' in window)) {
+          setMode('responding');
+          // Brief visual pulse even when muted so user sees responding state
+          state.speechPulse = 0.65;
+          setTimeout(() => {
+            if (state.mode === 'responding') setMode('idle');
+          }, 1400);
+          return;
+        }
+
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        if (state.selectedVoice) {
+          utter.voice = state.selectedVoice;
+          utter.lang = state.selectedVoice.lang || 'zh-TW';
+        } else {
+          utter.lang = 'zh-TW';
+        }
+        utter.rate = Number(state.prefs.rate) || 0.98;
+        utter.pitch = 0.96;
+
+        utter.onstart = () => {
+          setMode('responding');
+          state.speechPulse = 0.8;
+          if (state.speechInterval) clearInterval(state.speechInterval);
+          // Gentle fallback rhythm in case browser doesn't emit onboundary for Chinese
+          state.speechInterval = setInterval(() => {
+            if (state.mode === 'responding') {
+              state.speechPulse = Math.max(state.speechPulse, 0.35 + Math.random() * 0.45);
+            }
+          }, 260);
+        };
+
+        utter.onboundary = () => {
+          state.speechPulse = 0.9;
+        };
+
+        utter.onend = () => {
+          if (state.speechInterval) {
+            clearInterval(state.speechInterval);
+            state.speechInterval = null;
+          }
+          state.speechPulse = 0;
+          if (state.mode === 'responding') setMode('idle');
+        };
+
+        utter.onerror = () => {
+          if (state.speechInterval) {
+            clearInterval(state.speechInterval);
+            state.speechInterval = null;
+          }
+          state.speechPulse = 0;
+          if (state.mode === 'responding') setMode('idle');
+        };
+
+        setMode('responding');
+        window.speechSynthesis.speak(utter);
+      }
+
+      function updateTtsUI() {
+        ttsLabel.textContent = state.prefs.ttsEnabled ? '語音開啟' : '已靜音';
+        ttsToggleBtn.innerHTML = `<i data-lucide="${state.prefs.ttsEnabled ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5 ${state.prefs.ttsEnabled ? 'text-sky-300' : 'text-white/40'}"></i><span id="tts-label" class="hidden md:inline">${state.prefs.ttsEnabled ? '語音開啟' : '已靜音'}</span>`;
+        if (window.lucide) window.lucide.createIcons();
+      }
+      updateTtsUI();
+      voiceRate.value = String(state.prefs.rate || 0.98);
+      rateVal.textContent = `${Number(state.prefs.rate || 0.98).toFixed(2)}x`;
+
+      // =========================================================================
+      // 8. Microphone (Web Audio API) & Browser Speech Recognition
+      // =========================================================================
+      function showMicGuidance(title, desc, diag) {
+        micGuidanceTitle.textContent = title;
+        micGuidanceDesc.textContent = desc;
+        if (diag) {
+          micGuidanceDiag.textContent = diag;
+          micGuidanceDiag.classList.remove('hidden');
+        } else {
+          micGuidanceDiag.textContent = '';
+          micGuidanceDiag.classList.add('hidden');
+        }
+        micGuidanceCard.classList.remove('hidden');
+        micGuidanceCard.classList.remove('animate-fade-up');
+        void micGuidanceCard.offsetWidth;
+        micGuidanceCard.classList.add('animate-fade-up');
+      }
+
+      function hideMicGuidance() {
+        micGuidanceCard.classList.add('hidden');
+      }
+
+      function stopAudioStream() {
+        if (state.mediaStream) {
+          state.mediaStream.getTracks().forEach((tr) => tr.stop());
+          state.mediaStream = null;
+        }
+        state.analyser = null;
+      }
+
+      function stopListening(submitNow) {
+        state.recognitionActive = false;
+        if (state.recognition) {
+          try {
+            state.recognition.stop();
+          } catch (e) {
+            // ignore
+          }
+        }
+        stopAudioStream();
+        liveRecTag.classList.add('hidden');
+
+        const spoken = (state.finalTranscript + state.interimTranscript).trim();
+        state.finalTranscript = '';
+        state.interimTranscript = '';
+
+        if (submitNow && spoken) {
+          handleUserMessage(spoken);
+        } else if (state.mode === 'listening') {
+          setMode('idle');
+        }
+      }
+
+      async function startListening(isRetry) {
+        stopSpeaking();
+        if (!isRetry) hideMicGuidance();
+
+        if (isRetry) {
+          retryMicBtn.disabled = true;
+          retryMicBtn.textContent = '檢查權限中⋯';
+        }
+
+        const resetRetryBtn = () => {
+          retryMicBtn.disabled = false;
+          retryMicBtn.textContent = '重新請求麥克風';
+        };
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          resetRetryBtn();
+          showMicGuidance(
+            '此環境不支援麥克風存取',
+            '目前的瀏覽器或預覽視窗未提供麥克風介面。請直接使用下方的文字輸入框與顧問互動，語音朗讀、記憶與任務功能皆可完整運作。',
+            '診斷：navigator.mediaDevices.getUserMedia 不可用'
+          );
+          if (isRetry) showToast('此預覽環境未開放麥克風介面', 'warn');
+          textInput.focus();
+          return;
+        }
+
+        // Check iframe / document Permissions-Policy if exposed by browser
+        let policyAllowsMic = true;
+        try {
+          const policy = document.permissionsPolicy || document.featurePolicy;
+          if (policy && typeof policy.allowsFeature === 'function') {
+            policyAllowsMic = policy.allowsFeature('microphone');
+          }
+        } catch (e) {
+          policyAllowsMic = true;
+        }
+
+        // Check browser Permissions API state before requesting
+        let permState = 'unknown';
+        try {
+          if (navigator.permissions && navigator.permissions.query) {
+            const p = await navigator.permissions.query({ name: 'microphone' });
+            permState = p.state; // 'granted' | 'prompt' | 'denied'
+          }
+        } catch (e) {
+          permState = 'unknown';
+        }
+
+        if (!policyAllowsMic) {
+          resetRetryBtn();
+          const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+          showMicGuidance(
+            '預覽視窗已停用麥克風權限',
+            '目前的預覽框架安全政策封鎖了麥克風，因此瀏覽器不會彈出授權詢問視窗。請改用下方文字框與顧問互動（語音朗讀、記憶與任務卡均不受影響）。',
+            `診斷 (${nowStr})：Permissions-Policy 禁止此框架存取 microphone`
+          );
+          showToast('預覽框架封鎖了麥克風，瀏覽器無法彈出授權視窗', 'warn');
+          setMode('idle');
+          return;
+        }
+
+        // 1. Request Microphone Permission & Wire Web Audio API
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          resetRetryBtn();
+          hideMicGuidance();
+          state.mediaStream = stream;
+
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!state.audioCtx) {
+            state.audioCtx = new AudioContextClass();
+          }
+          if (state.audioCtx.state === 'suspended') {
+            await state.audioCtx.resume();
+          }
+
+          const source = state.audioCtx.createMediaStreamSource(stream);
+          const analyser = state.audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.82;
+          source.connect(analyser);
+
+          state.analyser = analyser;
+          state.freqData = new Uint8Array(analyser.frequencyBinCount);
+          state.timeData = new Uint8Array(analyser.fftSize);
+        } catch (err) {
+          resetRetryBtn();
+          const errName = (err && err.name) ? err.name : 'UnknownError';
+          const errMsg = (err && err.message) ? err.message : '';
+          const denied = errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError';
+          const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+
+          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+          const inPreviewFrame = window.self !== window.top;
+
+          if (denied && inPreviewFrame) {
+            showMicGuidance(
+              '目前預覽模式不開放麥克風存取',
+              isIOS
+                ? '此頁面正以嵌入預覽模式執行，預覽視窗本身會直接阻擋麥克風請求（因此 iPhone Safari 不會跳出詢問視窗，網址列也不會出現解鎖提示）。請直接點「改用文字輸入」體驗顧問判斷、中文語音朗讀、聲波律動與任務卡。'
+                : '此頁面正以嵌入預覽模式執行，預覽視窗本身會直接阻擋麥克風請求（因此瀏覽器不會跳出詢問視窗）。請直接點「改用文字輸入」體驗完整顧問對話、語音朗讀、聲波律動與任務卡。',
+              `診斷 (${nowStr})：預覽容器限制 (${errName})`
+            );
+            showToast('預覽模式已限制麥克風，請改用下方文字輸入', 'warn');
+          } else if (denied && permState === 'denied') {
+            showMicGuidance(
+              '瀏覽器已封鎖麥克風（不會再自動彈窗）',
+              isIOS
+                ? 'iPhone Safari 請點擊下方網址列左側「≡」→「網站設定」→ 將「麥克風」改為「允許」後重新整理；或直接使用下方文字框互動。'
+                : '請點擊網址列左側的「網站設定」圖示，將「麥克風」改為「允許」後重新整理；或直接使用下方文字框互動。',
+              `診斷 (${nowStr})：權限狀態為 denied (${errName})`
+            );
+            showToast('請至瀏覽器網站設定開啟麥克風，或改用文字輸入', 'warn');
+          } else if (denied) {
+            showMicGuidance(
+              '預覽視窗或瀏覽器已攔截麥克風請求',
+              '系統已發送請求但被目前預覽環境或安全政策直接拒絕，因此未顯示授權視窗。請直接使用下方文字框與顧問對話，語音朗讀、記憶與任務卡都能完整運作。',
+              `診斷 (${nowStr})：${errName}${errMsg ? ' - ' + errMsg : ''}`
+            );
+            showToast('麥克風請求被環境直接攔截，請改用文字輸入', 'warn');
+          } else {
+            showMicGuidance(
+              '找不到可用的麥克風裝置',
+              '請確認裝置已連接麥克風且未被其他程式佔用，或直接改用下方文字框與顧問對話。',
+              `診斷 (${nowStr})：${errName}${errMsg ? ' - ' + errMsg : ''}`
+            );
+            showToast('找不到可用麥克風，請改用文字輸入', 'warn');
+          }
+          setMode('idle');
+          return;
+        }
+
+        // 2. Start Real-Time Browser Speech Recognition
+        setMode('listening');
+        state.finalTranscript = '';
+        state.interimTranscript = '';
+
+        const SpeechRecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognitionClass) {
+          showMicGuidance(
+            '麥克風聲波已啟動，但瀏覽器不支援語音轉文字',
+            '你可以看到聲波隨聲音即時跳動；若要與顧問對話，請在下方文字框輸入內容（建議使用 Chrome 或 Edge 體驗完整語音辨識）。'
+          );
+          return;
+        }
+
+        try {
+          const rec = new SpeechRecognitionClass();
+          rec.lang = 'zh-TW';
+          rec.continuous = true;
+          rec.interimResults = true;
+          state.recognition = rec;
+          state.recognitionActive = true;
+
+          userSubtitleWrap.classList.remove('hidden');
+          liveRecTag.classList.remove('hidden');
+          userSubtitleText.textContent = '正在聆聽⋯';
+
+          let silenceTimeout = null;
+
+          rec.onresult = (event) => {
+            let finalStr = '';
+            let interimStr = '';
+            for (let i = 0; i < event.results.length; i++) {
+              const res = event.results[i];
+              if (res.isFinal) {
+                finalStr += res[0].transcript;
+              } else {
+                interimStr += res[0].transcript;
+              }
+            }
+            state.finalTranscript = finalStr;
+            state.interimTranscript = interimStr;
+            const combined = (finalStr + interimStr).trim();
+            if (combined) {
+              userSubtitleText.textContent = combined;
+            }
+
+            // Auto-submit smoothly after 1.7s of silence once user has spoken
+            if (silenceTimeout) clearTimeout(silenceTimeout);
+            if (combined.length > 0) {
+              silenceTimeout = setTimeout(() => {
+                if (state.recognitionActive && state.mode === 'listening') {
+                  stopListening(true);
+                }
+              }, 1700);
+            }
+          };
+
+          rec.onerror = (event) => {
+            if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+              showMicGuidance(
+                '語音辨識權限受限',
+                '瀏覽器阻擋了語音辨識存取。請檢查網址列麥克風權限，或直接使用下方文字框輸入。'
+              );
+              stopListening(false);
+            } else if (event.error === 'no-speech') {
+              // Keep listening quietly until user speaks or clicks stop
+            }
+          };
+
+          rec.onend = () => {
+            if (silenceTimeout) clearTimeout(silenceTimeout);
+            if (state.recognitionActive && state.mode === 'listening') {
+              const spoken = (state.finalTranscript + state.interimTranscript).trim();
+              if (spoken) {
+                stopListening(true);
+              } else {
+                stopListening(false);
+              }
+            }
+          };
+
+          rec.start();
+        } catch (err) {
+          showMicGuidance(
+            '語音辨識無法啟動',
+            '即時聲波仍可運作，請使用下方文字框輸入內容與顧問對話。'
+          );
+        }
+      }
+
+      // =========================================================================
+      // 9. Memory Engine (Auto-Extract Preferences, Aesthetics & Facts)
+      // =========================================================================
+      function saveMemories() {
+        safeWriteStorage(MEMORY_KEY, state.memories);
+        renderMemories();
+      }
+
+      function addMemory(category, content) {
+        const cleaned = content.trim().replace(/[。！？，、\s]+$/g, '');
+        if (!cleaned || cleaned.length < 2) return null;
+
+        // Avoid duplicates
+        const exists = state.memories.some(
+          (m) => m.content === cleaned || m.content.includes(cleaned) || cleaned.includes(m.content)
+        );
+        if (exists) return null;
+
+        const mem = {
+          id: 'mem_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          category,
+          content: cleaned,
+          createdAt: new Date().toISOString()
+        };
+        state.memories.unshift(mem);
+        saveMemories();
+        return mem;
+      }
+
+      function deleteMemory(id) {
+        state.memories = state.memories.filter((m) => m.id !== id);
+        saveMemories();
+        showToast('已移除該筆記憶');
+      }
+
+      function extractMemoriesFromUtterance(text) {
+        const added = [];
+        const clauses = text
+          .split(/[，。；！？\n]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        const aestheticKeywords = [
+          '極簡', '電影感', '深色', '暗色', '留白', '高級', '低調', '日系', '北歐', '現代',
+          '俐落', '克制', '溫暖', '冷冽', '沉穩', '奢華', '簡約', '科技感', '復古', '質感'
+        ];
+
+        for (const clause of clauses) {
+          // 1. Aesthetic preferences
+          const matchedAesthetic = aestheticKeywords.some((kw) => clause.includes(kw));
+          if (
+            matchedAesthetic &&
+            /(喜歡|偏好|要|風格|審美|設計|感覺|視覺|希望|傾向|不要)/.test(clause)
+          ) {
+            const m = addMemory('審美', clause);
+            if (m) added.push(m);
+            continue;
+          }
+
+          // 2. General preferences / constraints
+          if (/(我喜歡|我偏好|我習慣|我比較喜歡|我傾向|我不喜歡|我討厭|盡量不要|別太|不要太)/.test(clause)) {
+            const m = addMemory('偏好', clause);
+            if (m) added.push(m);
+            continue;
+          }
+
+          // 3. Important personal facts / identity / context
+          if (
+            /(我叫|我是|我在.+工作|我目前|我的公司|我的品牌|我的團隊|我的專案|我的產品|我的目標是|我住在|我今年|我的預算|我的專長)/.test(
+              clause
+            )
+          ) {
+            // Skip pure questions like "我是誰"
+            if (!/[嗎呢？\?]$/.test(clause) && clause.length >= 4) {
+              const m = addMemory('事實', clause);
+              if (m) added.push(m);
+            }
+          }
+        }
+
+        if (added.length > 0) {
+          showToast(`已記住：${added[0].content.slice(0, 22)}${added[0].content.length > 22 ? '⋯' : ''}`, 'memory');
+        }
+        return added;
+      }
+
+      // =========================================================================
+      // 10. Task Queue Engine (Auto-Detect, Create Pending -> In Progress -> Done)
+      // =========================================================================
+      function saveTasks() {
+        safeWriteStorage(TASK_KEY, state.tasks);
+        renderTasks();
+      }
+
+      function detectTaskIntent(text) {
+        const triggers = [
+          '幫我', '請幫', '協助我', '規劃', '整理', '寫一', '寫份', '草擬', '設計', '分析',
+          '評估', '比較', '安排', '準備', '建立', '擬定', '提案', '簡報', '企劃', '排程',
+          '策略', '命名', '優化', '檢視', '做一份', '想一個', '列出', '制定', '改寫'
+        ];
+        return triggers.some((t) => text.includes(t));
+      }
+
+      function buildTaskTitle(text) {
+        let title = text
+          .replace(/^(請|麻煩|可以|能不能|我想請你|幫我|請幫我|協助我)+/g, '')
+          .replace(/[。！？\?]+$/g, '')
+          .trim();
+        if (title.length > 28) title = title.slice(0, 28) + '⋯';
+        return title || '顧問處理任務';
+      }
+
+      function createTaskCard(userText) {
+        const task = {
+          id: 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          title: buildTaskTitle(userText),
+          rawRequest: userText,
+          status: 'pending', // 'pending' | 'in_progress' | 'done'
+          result: '',
+          memoriesUsed: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        state.tasks.unshift(task);
+        state.expandedTaskIds.add(task.id);
+        saveTasks();
+        showToast(`已建立任務：${task.title}`, 'task');
+        return task;
+      }
+
+      function updateTask(id, patch) {
+        const idx = state.tasks.findIndex((t) => t.id === id);
+        if (idx === -1) return;
+        state.tasks[idx] = {
+          ...state.tasks[idx],
+          ...patch,
+          updatedAt: new Date().toISOString()
+        };
+        saveTasks();
+      }
+
+      function deleteTask(id) {
+        state.tasks = state.tasks.filter((t) => t.id !== id);
+        state.expandedTaskIds.delete(id);
+        saveTasks();
+        showToast('已刪除任務卡');
+      }
+
+      // =========================================================================
+      // 11. Local Consultant Intelligence Engine (Judgment First -> Next Step)
+      // =========================================================================
+      function findRelevantMemories(text) {
+        if (state.memories.length === 0) return [];
+        const matched = [];
+        for (const mem of state.memories) {
+          // Prioritize direct keyword overlap, aesthetics for design/brand, or top recent memories
+          const words = mem.content.replace(/[我的是偏好喜歡不]/g, '').slice(0, 12);
+          if (words && text.includes(words.slice(0, 2))) {
+            matched.push(mem);
+          }
+        }
+        // Always bring in up to 2 most recent memories if none overlapped directly so consultant remembers user
+        if (matched.length === 0) {
+          return state.memories.slice(0, 2);
+        }
+        return matched.slice(0, 3);
+      }
+
+      function generateConsultantResponse(userText, isTask) {
+        const lower = userText.toLowerCase();
+        const mems = findRelevantMemories(userText);
+        const memHint = mems.length > 0 ? mems[0].content : '';
+        const aestheticMem = state.memories.find((m) => m.category === '審美');
+        const factMem = state.memories.find((m) => m.category === '事實');
+
+        // Special Case: User asks what the AI remembers
+        if (/(你記得我什麼|記得我什麼|你記住了什麼|我的記憶)/.test(userText)) {
+          if (state.memories.length === 0) {
+            return {
+              judgment: '目前我的記憶庫還是空的，你還沒告訴我你的偏好或背景。',
+              nextStep: '直接說一句你的工作角色或偏好的設計風格，我會立刻記下並套用在接下來的建議裡。',
+              taskDeliverable: '',
+              appliedMemories: []
+            };
+          }
+          const summary = state.memories
+            .slice(0, 3)
+            .map((m) => `「${m.content}」`)
+            .join('、');
+          return {
+            judgment: `我目前記住了你 ${state.memories.length} 件事，核心包含${summary}。`,
+            nextStep: '點右上角「它記得我什麼」可以隨時檢視或刪除，接下來給你的建議我都會直接套用這些基準。',
+            taskDeliverable: '',
+            appliedMemories: state.memories.slice(0, 3)
+          };
+        }
+
+        // Domain-tailored consultant reasoning
+        let judgment = '';
+        let nextStep = '';
+        let taskDeliverable = '';
+
+        if (/(設計|介面|視覺|風格|網站|品牌|ui|ux|logo|簡報外觀)/.test(lower)) {
+          const styleAnchor = aestheticMem ? `延續你重視的「${aestheticMem.content}」基準，` : '';
+          judgment = `${styleAnchor}這類視覺決策最怕元素過多導致失焦，核心應該先把層級壓到只剩一個主視覺焦點與兩層文字對比。`;
+          nextStep = '先定案主色與留白比例，再把非核心資訊收進抽屜或次層，避免首屏看起來像工具表單。';
+          taskDeliverable = `【方向判斷】${styleAnchor}採單一視覺核心 + 高對比極簡排版，剔除裝飾性雜訊。\n【執行規格】1. 畫面留白維持 35% 以上；2. 主行動鈕全頁僅保留一個焦點；3. 次要資訊收斂至側邊抽屜。\n【驗收標準】3 秒內能看懂核心功能，手機與桌面皆無擁擠感。`;
+        } else if (/(提案|簡報|pitch|募資|客戶|銷售|報告|說服)/.test(lower)) {
+          const roleAnchor = factMem ? `以你「${factMem.content}」的立場切入，` : '';
+          judgment = `${roleAnchor}這份溝通不要從背景鋪陳開始，開場 30 秒直接丟出結論與對方在乎的損益差距，勝率最高。`;
+          nextStep = '把核心主張濃縮成一句話，接著只配兩組最硬的佐證數據，把細節全部留在 Q&A。';
+          taskDeliverable = `【核心架構】開場結論（對方痛點與量化價值）→ 方案差異化（只講 1 個不可替代點）→ 明確合作下一步。\n【顧問提醒】${memHint ? `已對齊你的背景「${memHint}」，` : ''}每頁只傳達單一論點，刪除過度保守的免責鋪陳。`;
+        } else if (/(寫|信|email|郵件|文案|訊息|回覆|道歉|拒絕)/.test(lower)) {
+          judgment = '這段文字的關鍵不是客氣，而是立場清楚且不留模糊空間，越精簡越顯得專業。';
+          nextStep = '第一句直接表明立場或結論，第二句給出替代方案或明確時間點，整段控制在四行以內。';
+          taskDeliverable = `【建議草稿框架】\n主旨：明確結論／確認事項\n內文：「感謝來訊。針對此事，我們的判斷是［核心決定］。為確保進度順利，建議下一步由我們於［時間］提供［具體項目］，若無異議將依此推進。」\n${memHint ? `【語氣校準】已參考你的偏好「${memHint}」。` : ''}`;
+        } else if (/(規劃|排程|時間|計畫|目標|專案|進度|執行|一週|一個月)/.test(lower)) {
+          judgment = '多數計畫失敗不是因為不夠努力，而是把重要任務跟雜務排在同一層級；先砍掉三成低回報事項，進度才會真正推進。';
+          nextStep = '今天只鎖定一個會改變結果的關鍵里程碑，排進明天上午第一個不被打擾的 90 分鐘。';
+          taskDeliverable = `【三階段推進節奏】\n階段一（第 1–2 天）：確認唯一核心目標與不做清單。\n階段二（第 3–5 天）：產出最小可驗證版本並取得真實回饋。\n階段三（收斂檢核）：依回饋微調，完成交付。\n${memHint ? `【個人化基準】已納入「${memHint}」。` : ''}`;
+        } else if (/(決定|選擇|猶豫|要不要|比較|風險|策略|方向|轉職|創業)/.test(lower)) {
+          judgment = `${memHint ? `結合你提過的「${memHint}」，` : ''}這不是對錯題，而是「可逆與不可逆」的風險題；如果試錯成本低，應該先小規模驗證，不要在腦中空轉。`;
+          nextStep = '設一個 72 小時的最小測試條件與停損線，時間到就依結果拍板。';
+          taskDeliverable = `【決策檢核矩陣】\n1. 可逆性評估：若判斷錯誤，能否在兩週內低成本撤回？\n2. 關鍵假設：最影響成敗的單一變數是什麼？\n3. 最小驗證：在 72 小時內用最低投入測出真實訊號。\n${memHint ? `【已參考記憶】${memHint}` : ''}`;
+        } else if (/(你好|哈囉|嗨|早安|午安|晚安|測試|hi|hello)/.test(lower)) {
+          judgment = memHint
+            ? `你好，我還在線，也記得你提過的「${memHint}」。`
+            : '你好，聲波與顧問核心已就緒，我會直接給你判斷，不講客套話。';
+          nextStep = '直接說你現在卡住的決策、偏好，或交辦一項任務讓我建卡處理。';
+          taskDeliverable = '';
+        } else {
+          // Intelligent general consultant response referencing user's exact topic & memory
+          const topicSnippet = userText.replace(/[。！？\?]+$/g, '').slice(0, 18);
+          judgment = memHint
+            ? `針對「${topicSnippet}」，扣合你之前的「${memHint}」，我的判斷是先聚焦最核心的單一目標，把次要條件全部延後處理。`
+            : `針對「${topicSnippet}」，我的判斷是先釐清你最在乎的成功標準，避免同時追多個方向而稀釋力道。`;
+          nextStep = isTask
+            ? '我已把整理好的執行結論回填到右側任務卡，你打開確認後，告訴我哪一段要再深化。'
+            : '告訴我你目前最大的限制條件（時間、預算或風格偏好），我立刻幫你收斂成具體行動。';
+          taskDeliverable = `【顧問結論】針對「${userText.trim()}」已完成初步收斂：優先確立單一核心指標，剔除分散注意力的次要分支。\n【建議行動】1. 寫下不可妥協的底線條件；2. 在 24 小時內完成第一版原型或草案；3. 以實際反饋取代主觀猜測。\n${memHint ? `【已套用記憶】${memHint}` : ''}`;
+        }
+
+        return {
+          judgment,
+          nextStep,
+          taskDeliverable,
+          appliedMemories: mems
+        };
+      }
+
+      // =========================================================================
+      // 12. Main Conversation Orchestrator
+      // =========================================================================
+      function handleUserMessage(rawText) {
+        const text = rawText.trim();
+        if (!text) return;
+
+        stopSpeaking();
+        hideMicGuidance();
+
+        // Display user's finalized text cleanly
+        userSubtitleWrap.classList.remove('hidden');
+        liveRecTag.classList.add('hidden');
+        userSubtitleText.textContent = text;
+
+        // 1. Extract & persist any personal memory
+        extractMemoriesFromUtterance(text);
+
+        // 2. Auto-detect task & create pending card
+        const isTask = detectTaskIntent(text);
+        let activeTask = null;
+        if (isTask) {
+          activeTask = createTaskCard(text);
+        }
+
+        // 3. Enter Thinking State
+        setMode('thinking');
+
+        // Move task to In Progress visibly
+        if (activeTask) {
+          setTimeout(() => {
+            updateTask(activeTask.id, { status: 'in_progress' });
+          }, 260);
+        }
+
+        // 4. Generate Consultant Response with natural thinking cadence
+        if (state.thinkingTimer) clearTimeout(state.thinkingTimer);
+        const delay = isTask ? 1050 : 720;
+
+        state.thinkingTimer = setTimeout(() => {
+          const result = generateConsultantResponse(text, isTask);
+
+          // Render Consultant Card
+          consultantCard.classList.remove('hidden');
+          consultantJudgment.textContent = result.judgment;
+          consultantNext.textContent = result.nextStep;
+
+          if (result.appliedMemories && result.appliedMemories.length > 0) {
+            memoryAppliedBadge.classList.remove('hidden');
+            memoryAppliedBadge.classList.add('inline-flex');
+            memoryAppliedBadge.title = result.appliedMemories.map((m) => m.content).join(' / ');
+          } else {
+            memoryAppliedBadge.classList.add('hidden');
+            memoryAppliedBadge.classList.remove('inline-flex');
+          }
+
+          // Complete & populate Task Card if created
+          if (activeTask) {
+            updateTask(activeTask.id, {
+              status: 'done',
+              result: result.taskDeliverable || `${result.judgment}\n下一步：${result.nextStep}`,
+              memoriesUsed: (result.appliedMemories || []).map((m) => m.content)
+            });
+            showToast(`任務已完成並回填：${activeTask.title}`, 'task');
+          }
+
+          // Speak Response Aloud
+          const fullSpeech = `${result.judgment} ${result.nextStep}`;
+          speakText(fullSpeech);
+        }, delay);
+      }
+
+      // =========================================================================
+      // 13. Render Memory Vault & Task Queue Drawers
+      // =========================================================================
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatTime(iso) {
+        try {
+          const d = new Date(iso);
+          return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function renderMemories() {
+        memoryCountBadge.textContent = String(state.memories.length);
+        if (state.memories.length > 0) {
+          clearMemoriesBtn.classList.remove('hidden');
+        } else {
+          clearMemoriesBtn.classList.add('hidden');
+          confirmClearMemories.classList.add('hidden');
+        }
+
+        if (state.memories.length === 0) {
+          memoryList.innerHTML = `
+            <div class="h-full flex flex-col items-center justify-center text-center px-5 py-12">
+              <div class="w-10 h-10 rounded-full bg-white/[0.04] border border-white/10 flex items-center justify-center mb-3 text-white/35">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+              </div>
+              <p class="text-xs text-white/70 font-medium">目前還沒有記住你的個人資訊</p>
+              <p class="text-[11px] text-white/40 mt-1.5 leading-relaxed">
+                試著說「我喜歡極簡深色風格」或「我是獨立產品設計師」，系統會自動記下並套用在後續建議中。
+              </p>
+            </div>
+          `;
+          if (window.lucide) window.lucide.createIcons();
+          return;
+        }
+
+        const catColors = {
+          偏好: 'bg-sky-400/15 text-sky-200 border-sky-300/20',
+          審美: 'bg-violet-400/15 text-violet-200 border-violet-300/20',
+          事實: 'bg-amber-400/15 text-amber-200 border-amber-300/20'
+        };
+
+        memoryList.innerHTML = state.memories
+          .map((mem) => {
+            const pillClass = catColors[mem.category] || 'bg-white/10 text-white/80 border-white/15';
+            return `
+              <div class="group rounded-xl bg-white/[0.03] hover:bg-white/[0.05] border border-white/[0.07] p-3.5 transition">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] border ${pillClass}">${escapeHtml(mem.category)}</span>
+                    <span class="text-[10px] text-white/35 font-mono">${formatTime(mem.createdAt)}</span>
+                  </div>
+                  <button type="button" data-delete-memory="${escapeHtml(mem.id)}" class="p-1 rounded-md text-white/30 hover:text-rose-300 hover:bg-rose-500/10 transition" title="刪除此記憶">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+                <p class="text-xs sm:text-[13px] text-white/85 mt-2 leading-relaxed">${escapeHtml(mem.content)}</p>
+              </div>
+            `;
+          })
+          .join('');
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderTasks() {
+        taskCountBadge.textContent = String(state.tasks.length);
+        if (state.tasks.length > 0) {
+          clearTasksBtn.classList.remove('hidden');
+        } else {
+          clearTasksBtn.classList.add('hidden');
+          confirmClearTasks.classList.add('hidden');
+        }
+
+        const filtered =
+          state.taskFilter === 'all'
+            ? state.tasks
+            : state.tasks.filter((t) => t.status === state.taskFilter);
+
+        if (filtered.length === 0) {
+          taskList.innerHTML = `
+            <div class="h-full flex flex-col items-center justify-center text-center px-5 py-12">
+              <div class="w-10 h-10 rounded-full bg-white/[0.04] border border-white/10 flex items-center justify-center mb-3 text-white/35">
+                <i data-lucide="inbox" class="w-4 h-4"></i>
+              </div>
+              <p class="text-xs text-white/70 font-medium">${state.tasks.length === 0 ? '任務佇列目前為空' : '此分類下沒有任務'}</p>
+              <p class="text-[11px] text-white/40 mt-1.5 leading-relaxed">
+                說出任何具體需求（例如「幫我規劃一週產品上線排程」），系統會自動建立任務卡並在產出後回填結果。
+              </p>
+            </div>
+          `;
+          if (window.lucide) window.lucide.createIcons();
+          return;
+        }
+
+        const statusMeta = {
+          pending: { label: '待處理', cls: 'bg-white/10 text-white/70 border-white/15', dot: 'bg-white/50' },
+          in_progress: { label: '進行中', cls: 'bg-sky-400/15 text-sky-200 border-sky-300/25', dot: 'bg-sky-300 status-dot-active' },
+          done: { label: '完成', cls: 'bg-emerald-400/15 text-emerald-200 border-emerald-300/25', dot: 'bg-emerald-300' }
+        };
+
+        taskList.innerHTML = filtered
+          .map((task) => {
+            const sm = statusMeta[task.status] || statusMeta.pending;
+            const expanded = state.expandedTaskIds.has(task.id);
+            return `
+              <div class="rounded-xl bg-white/[0.03] border border-white/[0.08] overflow-hidden transition">
+                <div class="p-3.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] border ${sm.cls}">
+                      <span class="w-1.5 h-1.5 rounded-full ${sm.dot}"></span>
+                      ${sm.label}
+                    </span>
+                    <div class="flex items-center gap-1">
+                      <span class="text-[10px] text-white/35 font-mono mr-1">${formatTime(task.updatedAt)}</span>
+                      <button type="button" data-toggle-task="${escapeHtml(task.id)}" class="p-1 rounded-md text-white/45 hover:text-white hover:bg-white/[0.08] transition" title="${expanded ? '收合' : '展開結果'}">
+                        <i data-lucide="${expanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button type="button" data-delete-task="${escapeHtml(task.id)}" class="p-1 rounded-md text-white/30 hover:text-rose-300 hover:bg-rose-500/10 transition" title="刪除任務">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <h3 class="text-xs sm:text-[13px] font-medium text-white/90 mt-2 leading-snug">${escapeHtml(task.title)}</h3>
+                  ${
+                    expanded
+                      ? `
+                    <div class="mt-3 pt-3 border-t border-white/[0.07] space-y-2.5">
+                      ${
+                        task.status === 'done' && task.result
+                          ? `<div class="text-xs text-white/75 leading-relaxed whitespace-pre-line bg-black/30 rounded-lg p-3 border border-white/[0.05]">${escapeHtml(task.result)}</div>
+                             <div class="flex items-center justify-between pt-0.5">
+                               <button type="button" data-copy-task="${escapeHtml(task.id)}" class="inline-flex items-center gap-1 text-[11px] text-sky-300/85 hover:text-sky-200 transition">
+                                 <i data-lucide="copy" class="w-3 h-3"></i>
+                                 <span>複製結果</span>
+                               </button>
+                               <button type="button" data-rerun-task="${escapeHtml(task.id)}" class="inline-flex items-center gap-1 text-[11px] text-white/50 hover:text-white transition">
+                                 <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                                 <span>重新推演</span>
+                               </button>
+                             </div>`
+                          : `<p class="text-xs text-white/45 italic">${task.status === 'in_progress' ? '顧問正在生成結果並準備回填⋯' : '等待顧問處理中⋯'}</p>`
+                      }
+                    </div>
+                  `
+                      : ''
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // =========================================================================
+      // 14. Drawer & Modal Controllers
+      // =========================================================================
+      function openDrawer(which) {
+        state.activeDrawer = which;
+        drawerBackdrop.classList.remove('hidden');
+        if (which === 'memory') {
+          memoryDrawer.classList.remove('translate-x-full');
+          tasksDrawer.classList.add('translate-x-full');
+        } else if (which === 'tasks') {
+          tasksDrawer.classList.remove('translate-x-full');
+          memoryDrawer.classList.add('translate-x-full');
+        }
+      }
+
+      function closeDrawers() {
+        state.activeDrawer = null;
+        drawerBackdrop.classList.add('hidden');
+        memoryDrawer.classList.add('translate-x-full');
+        tasksDrawer.classList.add('translate-x-full');
+      }
+
+      function copyToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast('已複製任務結果'),
+            () => fallbackCopy(text)
+          );
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('已複製任務結果');
+        } catch (e) {
+          showToast('無法複製，請手動選取文字', 'warn');
+        }
+        ta.remove();
+      }
+
+      // =========================================================================
+      // 15. Event Wiring (Every Control Works)
+      // =========================================================================
+      speakBtn.addEventListener('click', () => {
+        if (state.mode === 'listening') {
+          stopListening(true);
+        } else if (state.mode === 'responding') {
+          stopSpeaking();
+          startListening();
+        } else if (state.mode === 'idle') {
+          startListening();
+        }
+      });
+
+      textInputForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = textInput.value.trim();
+        if (!val) return;
+        textInput.value = '';
+        if (state.mode === 'listening') stopListening(false);
+        handleUserMessage(val);
+      });
+
+      replaySpeechBtn.addEventListener('click', () => {
+        if (state.lastSpokenText) {
+          speakText(state.lastSpokenText);
+        }
+      });
+
+      stopSpeechBtn.addEventListener('click', () => {
+        stopSpeaking();
+      });
+
+      retryMicBtn.addEventListener('click', () => {
+        startListening(true);
+      });
+
+      focusTextBtn.addEventListener('click', () => {
+        hideMicGuidance();
+        textInput.focus();
+      });
+
+      dismissMicGuidanceBtn.addEventListener('click', hideMicGuidance);
+
+      ttsToggleBtn.addEventListener('click', () => {
+        state.prefs.ttsEnabled = !state.prefs.ttsEnabled;
+        safeWriteStorage(PREF_KEY, state.prefs);
+        if (!state.prefs.ttsEnabled) stopSpeaking();
+        updateTtsUI();
+        showToast(state.prefs.ttsEnabled ? '已開啟中文語音朗讀' : '已切換為靜音模式');
+      });
+
+      // Drawers
+      openMemoryBtn.addEventListener('click', () => openDrawer('memory'));
+      closeMemoryBtn.addEventListener('click', closeDrawers);
+      openTasksBtn.addEventListener('click', () => openDrawer('tasks'));
+      closeTasksBtn.addEventListener('click', closeDrawers);
+      drawerBackdrop.addEventListener('click', closeDrawers);
+
+      // Manual Memory Add
+      toggleAddMemoryBtn.addEventListener('click', () => {
+        manualMemoryForm.classList.toggle('hidden');
+        if (!manualMemoryForm.classList.contains('hidden')) {
+          manualMemoryInput.focus();
+        }
+      });
+
+      cancelAddMemoryBtn.addEventListener('click', () => {
+        manualMemoryForm.classList.add('hidden');
+        manualMemoryInput.value = '';
+      });
+
+      manualMemoryForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = manualMemoryInput.value.trim();
+        if (!val) return;
+        const added = addMemory(manualMemoryCategory.value, val);
+        if (added) {
+          showToast('已新增至本機記憶庫', 'memory');
+          manualMemoryInput.value = '';
+          manualMemoryForm.classList.add('hidden');
+        } else {
+          showToast('此記憶已存在', 'warn');
+        }
+      });
+
+      // Clear Memories Inline Confirm
+      clearMemoriesBtn.addEventListener('click', () => {
+        confirmClearMemories.classList.remove('hidden');
+      });
+      confirmClearMemoriesNo.addEventListener('click', () => {
+        confirmClearMemories.classList.add('hidden');
+      });
+      confirmClearMemoriesYes.addEventListener('click', () => {
+        state.memories = [];
+        saveMemories();
+        confirmClearMemories.classList.add('hidden');
+        showToast('已清除全部本機記憶');
+      });
+
+      // Memory List Delegation
+      memoryList.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-delete-memory]');
+        if (delBtn) {
+          deleteMemory(delBtn.getAttribute('data-delete-memory'));
+        }
+      });
+
+      // Task Filters
+      taskFilterBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-filter]');
+        if (!btn) return;
+        state.taskFilter = btn.getAttribute('data-filter');
+        taskFilterBar.querySelectorAll('.task-filter-btn').forEach((b) => {
+          const active = b.getAttribute('data-filter') === state.taskFilter;
+          b.className = active
+            ? 'task-filter-btn px-2.5 py-1 rounded-full text-[11px] bg-white/15 text-white transition'
+            : 'task-filter-btn px-2.5 py-1 rounded-full text-[11px] text-white/55 hover:text-white transition';
+        });
+        renderTasks();
+      });
+
+      // Clear Tasks Inline Confirm
+      clearTasksBtn.addEventListener('click', () => {
+        confirmClearTasks.classList.remove('hidden');
+      });
+      confirmClearTasksNo.addEventListener('click', () => {
+        confirmClearTasks.classList.add('hidden');
+      });
+      confirmClearTasksYes.addEventListener('click', () => {
+        state.tasks = [];
+        state.expandedTaskIds.clear();
+        saveTasks();
+        confirmClearTasks.classList.add('hidden');
+        showToast('已清空任務佇列');
+      });
+
+      // Task List Delegation
+      taskList.addEventListener('click', (e) => {
+        const toggleBtn = e.target.closest('[data-toggle-task]');
+        if (toggleBtn) {
+          const id = toggleBtn.getAttribute('data-toggle-task');
+          if (state.expandedTaskIds.has(id)) state.expandedTaskIds.delete(id);
+          else state.expandedTaskIds.add(id);
+          renderTasks();
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-task]');
+        if (delBtn) {
+          deleteTask(delBtn.getAttribute('data-delete-task'));
+          return;
+        }
+        const copyBtn = e.target.closest('[data-copy-task]');
+        if (copyBtn) {
+          const id = copyBtn.getAttribute('data-copy-task');
+          const task = state.tasks.find((t) => t.id === id);
+          if (task && task.result) copyToClipboard(task.result);
+          return;
+        }
+        const rerunBtn = e.target.closest('[data-rerun-task]');
+        if (rerunBtn) {
+          const id = rerunBtn.getAttribute('data-rerun-task');
+          const task = state.tasks.find((t) => t.id === id);
+          if (task) {
+            updateTask(id, { status: 'in_progress' });
+            setTimeout(() => {
+              const res = generateConsultantResponse(task.rawRequest, true);
+              updateTask(id, {
+                status: 'done',
+                result: res.taskDeliverable || `${res.judgment}\n下一步：${res.nextStep}`
+              });
+              showToast('已依最新記憶重新推演任務', 'task');
+            }, 650);
+          }
+        }
+      });
+
+      // Engine Info Modal
+      engineInfoBtn.addEventListener('click', () => engineModal.classList.remove('hidden'));
+      closeEngineModalBtn.addEventListener('click', () => engineModal.classList.add('hidden'));
+      engineModalOkBtn.addEventListener('click', () => engineModal.classList.add('hidden'));
+      engineModal.addEventListener('click', (e) => {
+        if (e.target === engineModal) engineModal.classList.add('hidden');
+      });
+
+      // Voice Settings Modal
+      voiceSettingsBtn.addEventListener('click', () => {
+        populateVoices();
+        voiceModal.classList.remove('hidden');
+      });
+      closeVoiceModalBtn.addEventListener('click', () => voiceModal.classList.add('hidden'));
+      voiceModalDoneBtn.addEventListener('click', () => voiceModal.classList.add('hidden'));
+      voiceModal.addEventListener('click', (e) => {
+        if (e.target === voiceModal) voiceModal.classList.add('hidden');
+      });
+
+      voiceSelect.addEventListener('change', () => {
+        state.prefs.voiceURI = voiceSelect.value;
+        state.selectedVoice = state.voices.find((v) => v.voiceURI === voiceSelect.value) || null;
+        safeWriteStorage(PREF_KEY, state.prefs);
+      });
+
+      voiceRate.addEventListener('input', () => {
+        const r = Number(voiceRate.value);
+        state.prefs.rate = r;
+        rateVal.textContent = `${r.toFixed(2)}x`;
+        safeWriteStorage(PREF_KEY, state.prefs);
+      });
+
+      testVoiceBtn.addEventListener('click', () => {
+        const prevTts = state.prefs.ttsEnabled;
+        state.prefs.ttsEnabled = true;
+        speakText('聲波核心已就緒。請直接說出你目前需要判斷的問題，我們從最關鍵的一步開始。');
+        if (!prevTts) {
+          state.prefs.ttsEnabled = false;
+        }
+      });
+
+      // Keyboard Escape to close modals/drawers
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeDrawers();
+          engineModal.classList.add('hidden');
+          voiceModal.classList.add('hidden');
+        }
+      });
+
+      // Initial Render
+      renderMemories();
+      renderTasks();
+      setMode('idle');
+      if (window.lucide) window.lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>

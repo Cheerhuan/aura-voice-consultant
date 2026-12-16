@@ -438,26 +438,27 @@
   <div id="voice-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
     <div class="glass-panel rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-white/15 animate-fade-up">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-sm font-medium text-white">語音合成設定</h3>
+        <h3 class="text-sm font-medium text-white">精選自然女聲設定</h3>
         <button id="close-voice-modal-btn" type="button" class="p-1 rounded-lg text-white/50 hover:text-white transition">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
       <div class="space-y-4">
         <div>
-          <label for="voice-select" class="block text-[11px] text-white/55 mb-1.5">中文語音（已自動優先挑選自然人聲）</label>
+          <label for="voice-select" class="block text-[11px] text-white/55 mb-1.5">精選女聲（已移除生硬系統語音）</label>
           <select id="voice-select" class="w-full bg-black/50 border border-white/15 rounded-xl px-3 py-2 text-xs text-white/90 outline-none focus:border-sky-400/50"></select>
+          <p id="voice-desc" class="mt-1.5 text-[11px] text-sky-200/75 leading-relaxed"></p>
         </div>
         <div>
           <div class="flex items-center justify-between text-[11px] text-white/55 mb-1">
-            <span>語速（沉穩顧問節奏）</span>
-            <span id="rate-val" class="font-mono text-white/80">0.98x</span>
+            <span>語速（自然日常節奏）</span>
+            <span id="rate-val" class="font-mono text-white/80">1.00x</span>
           </div>
-          <input id="voice-rate" type="range" min="0.8" max="1.25" step="0.02" value="0.98" class="w-full accent-sky-400" />
+          <input id="voice-rate" type="range" min="0.85" max="1.20" step="0.02" value="1.00" class="w-full accent-sky-400" />
         </div>
         <div class="flex items-center justify-between pt-1">
           <button id="test-voice-btn" type="button" class="px-3.5 py-1.5 rounded-full text-xs bg-sky-400/15 text-sky-200 border border-sky-300/25 hover:bg-sky-400/25 transition">
-            試聽語音
+            試聽女聲
           </button>
           <button id="voice-modal-done-btn" type="button" class="px-4 py-1.5 rounded-full text-xs bg-white/12 hover:bg-white/20 text-white transition">
             完成
@@ -509,15 +510,16 @@
         mode: 'idle', // 'idle' | 'listening' | 'thinking' | 'responding'
         memories: safeReadStorage(MEMORY_KEY, []),
         tasks: safeReadStorage(TASK_KEY, []),
-        prefs: safeReadStorage(PREF_KEY, { ttsEnabled: true, voiceURI: '', rate: 0.98 }),
+        prefs: safeReadStorage(PREF_KEY, { ttsEnabled: true, voiceId: 'tw-soft', rate: 1.0 }),
         bridge: safeReadStorage(BRIDGE_KEY, { url: '', token: '', connected: false, mode: 'full_tools' }),
         taskFilter: 'all',
         expandedTaskIds: new Set(),
         lastSpokenText: '',
         speechPulse: 0,
         listenPulse: 0,
-        voices: [],
-        selectedVoice: null,
+        ttsObjectUrl: null,
+        ttsAbortController: null,
+        audioUnlocked: false,
         activeDrawer: null, // 'memory' | 'tasks' | null
         // Audio / Recognition handles
         audioCtx: null,
@@ -628,6 +630,7 @@
       const closeVoiceModalBtn = document.getElementById('close-voice-modal-btn');
       const voiceModalDoneBtn = document.getElementById('voice-modal-done-btn');
       const voiceSelect = document.getElementById('voice-select');
+      const voiceDesc = document.getElementById('voice-desc');
       const voiceRate = document.getElementById('voice-rate');
       const rateVal = document.getElementById('rate-val');
       const testVoiceBtn = document.getElementById('test-voice-btn');
@@ -999,87 +1002,105 @@
       requestAnimationFrame(renderLoop);
 
       // =========================================================================
-      // 7. Speech Synthesis (Natural Chinese Voice Picker)
+      // 7. Curated Neural Female Voice Engine (Taiwanese Aesthetics Only)
       // =========================================================================
-      function scoreChineseVoice(v) {
-        const lang = (v.lang || '').toLowerCase();
-        const name = (v.name || '').toLowerCase();
-        if (!lang.startsWith('zh') && !name.includes('chinese') && !name.includes('mandarin') && !name.includes('國語') && !name.includes('中文')) {
-          return -1;
+      const CURATED_VOICES = [
+        {
+          id: 'tw-soft',
+          name: '曉臻・台灣溫柔鄰家（推薦）',
+          subtitle: '自然親切、柔和不造作，最貼近台灣日常對話感'
+        },
+        {
+          id: 'tw-fresh',
+          name: '曉雨・台灣清新微甜',
+          subtitle: '清亮輕快、年輕活潑不刺耳'
+        },
+        {
+          id: 'doubao-warm',
+          name: '曉曉・豆包感生活陪伴',
+          subtitle: '溫暖隨和、像豆包一樣自然口語'
         }
-        let score = 10;
-        if (lang.includes('tw') || lang.includes('hant')) score += 40;
-        else if (lang.includes('hk')) score += 22;
-        else if (lang.includes('cn') || lang.includes('hans')) score += 18;
+      ];
 
-        if (name.includes('natural') || name.includes('neural')) score += 35;
-        if (name.includes('hsiaochen') || name.includes('yunjhe') || name.includes('meijia')) score += 28;
-        if (name.includes('google')) score += 20;
-        if (name.includes('microsoft') || name.includes('online')) score += 14;
-        if (!v.localService) score += 6;
-        return score;
+      const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      const ttsAudio = new Audio();
+      ttsAudio.playsInline = true;
+      ttsAudio.preload = 'auto';
+
+      function unlockAudioPlayback() {
+        if (state.audioUnlocked) return;
+        try {
+          ttsAudio.src = SILENT_WAV_URI;
+          const p = ttsAudio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              ttsAudio.pause();
+              ttsAudio.currentTime = 0;
+              state.audioUnlocked = true;
+            }).catch(() => {});
+          } else {
+            state.audioUnlocked = true;
+          }
+        } catch (err) {
+          // Ignore unlock failure
+        }
+      }
+
+      function getActiveVoiceProfile() {
+        const currentId = state.prefs.voiceId || 'tw-soft';
+        return CURATED_VOICES.find((v) => v.id === currentId) || CURATED_VOICES[0];
       }
 
       function populateVoices() {
-        if (!('speechSynthesis' in window)) return;
-        const all = window.speechSynthesis.getVoices() || [];
-        const zhVoices = all
-          .map((v) => ({ voice: v, score: scoreChineseVoice(v) }))
-          .filter((item) => item.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .map((item) => item.voice);
-
-        state.voices = zhVoices.length > 0 ? zhVoices : all.slice(0, 12);
-
         voiceSelect.innerHTML = '';
-        if (state.voices.length === 0) {
+        CURATED_VOICES.forEach((v) => {
           const opt = document.createElement('option');
-          opt.value = '';
-          opt.textContent = '系統預設語音';
-          voiceSelect.appendChild(opt);
-          state.selectedVoice = null;
-          return;
-        }
-
-        state.voices.forEach((v) => {
-          const opt = document.createElement('option');
-          opt.value = v.voiceURI;
-          opt.textContent = `${v.name} (${v.lang})`;
+          opt.value = v.id;
+          opt.textContent = v.name;
           voiceSelect.appendChild(opt);
         });
-
-        // Restore saved preference or pick highest-scored Chinese voice
-        const saved = state.voices.find((v) => v.voiceURI === state.prefs.voiceURI);
-        state.selectedVoice = saved || state.voices[0];
-        if (state.selectedVoice) {
-          voiceSelect.value = state.selectedVoice.voiceURI;
+        const active = getActiveVoiceProfile();
+        state.prefs.voiceId = active.id;
+        voiceSelect.value = active.id;
+        if (voiceDesc) {
+          voiceDesc.textContent = active.subtitle;
         }
       }
+      populateVoices();
 
-      if ('speechSynthesis' in window) {
-        populateVoices();
-        window.speechSynthesis.onvoiceschanged = populateVoices;
-      }
-
-      function stopSpeaking() {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-        }
+      function clearSpeechPulseTimer() {
         if (state.speechInterval) {
           clearInterval(state.speechInterval);
           state.speechInterval = null;
         }
+      }
+
+      function stopSpeaking() {
+        if (state.ttsAbortController) {
+          try { state.ttsAbortController.abort(); } catch (err) {}
+          state.ttsAbortController = null;
+        }
+        try {
+          ttsAudio.pause();
+          ttsAudio.currentTime = 0;
+        } catch (err) {}
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (err) {}
+        }
+        clearSpeechPulseTimer();
         state.speechPulse = 0;
         if (state.mode === 'responding') {
           setMode('idle');
         }
       }
 
-      function speakText(text) {
-        state.lastSpokenText = text;
-        if (!state.prefs.ttsEnabled || !('speechSynthesis' in window)) {
+      async function speakText(text) {
+        const cleanText = String(text || '').trim();
+        if (!cleanText) return;
+        state.lastSpokenText = cleanText;
+
+        if (!state.prefs.ttsEnabled) {
           setMode('responding');
-          // Brief visual pulse even when muted so user sees responding state
           state.speechPulse = 0.65;
           setTimeout(() => {
             if (state.mode === 'responding') setMode('idle');
@@ -1087,53 +1108,95 @@
           return;
         }
 
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        if (state.selectedVoice) {
-          utter.voice = state.selectedVoice;
-          utter.lang = state.selectedVoice.lang || 'zh-TW';
-        } else {
-          utter.lang = 'zh-TW';
-        }
-        utter.rate = Number(state.prefs.rate) || 0.98;
-        utter.pitch = 0.96;
+        stopSpeaking();
 
-        utter.onstart = () => {
+        const hasBridge = Boolean(state.bridge.connected && state.bridge.url && state.bridge.token);
+        if (!hasBridge) {
           setMode('responding');
-          state.speechPulse = 0.8;
-          if (state.speechInterval) clearInterval(state.speechInterval);
-          // Gentle fallback rhythm in case browser doesn't emit onboundary for Chinese
-          state.speechInterval = setInterval(() => {
-            if (state.mode === 'responding') {
-              state.speechPulse = Math.max(state.speechPulse, 0.35 + Math.random() * 0.45);
-            }
-          }, 260);
-        };
+          state.speechPulse = 0.55;
+          showToast('請先連線本機賈維斯，以啟用精選台灣自然女聲', 'warn');
+          setTimeout(() => {
+            state.speechPulse = 0;
+            if (state.mode === 'responding') setMode('idle');
+          }, 1400);
+          return;
+        }
 
-        utter.onboundary = () => {
-          state.speechPulse = 0.9;
-        };
-
-        utter.onend = () => {
-          if (state.speechInterval) {
-            clearInterval(state.speechInterval);
-            state.speechInterval = null;
-          }
-          state.speechPulse = 0;
-          if (state.mode === 'responding') setMode('idle');
-        };
-
-        utter.onerror = () => {
-          if (state.speechInterval) {
-            clearInterval(state.speechInterval);
-            state.speechInterval = null;
-          }
-          state.speechPulse = 0;
-          if (state.mode === 'responding') setMode('idle');
-        };
+        const profile = getActiveVoiceProfile();
+        const rate = Number(state.prefs.rate) || 1.0;
+        const baseUrl = normalizeBridgeUrl(state.bridge.url);
+        const controller = new AbortController();
+        state.ttsAbortController = controller;
 
         setMode('responding');
-        window.speechSynthesis.speak(utter);
+        state.speechPulse = 0.45;
+
+        try {
+          const resp = await fetch(`${baseUrl}/api/tts`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${state.bridge.token}`,
+              'ngrok-skip-browser-warning': 'true'
+            },
+            body: JSON.stringify({
+              text: cleanText,
+              voice_id: profile.id,
+              rate: rate
+            }),
+            signal: controller.signal
+          });
+
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+
+          const blob = await resp.blob();
+          if (controller.signal.aborted) return;
+
+          if (state.ttsObjectUrl) {
+            URL.revokeObjectURL(state.ttsObjectUrl);
+            state.ttsObjectUrl = null;
+          }
+          const objectUrl = URL.createObjectURL(blob);
+          state.ttsObjectUrl = objectUrl;
+
+          ttsAudio.onplay = () => {
+            setMode('responding');
+            state.speechPulse = 0.85;
+            clearSpeechPulseTimer();
+            state.speechInterval = setInterval(() => {
+              if (state.mode === 'responding' && !ttsAudio.paused) {
+                state.speechPulse = Math.max(state.speechPulse, 0.38 + Math.random() * 0.48);
+              }
+            }, 220);
+          };
+
+          ttsAudio.onended = () => {
+            clearSpeechPulseTimer();
+            state.speechPulse = 0;
+            if (state.mode === 'responding') setMode('idle');
+          };
+
+          ttsAudio.onerror = () => {
+            clearSpeechPulseTimer();
+            state.speechPulse = 0;
+            if (state.mode === 'responding') setMode('idle');
+          };
+
+          ttsAudio.src = objectUrl;
+          await ttsAudio.play();
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          clearSpeechPulseTimer();
+          state.speechPulse = 0;
+          if (state.mode === 'responding') setMode('idle');
+          if (err && err.name === 'NotAllowedError') {
+            showToast('點一下回覆卡片上的「重播」即可聆聽女聲', 'info');
+          } else {
+            showToast('自然女聲連線中斷，請確認本機賈維斯仍在執行', 'warn');
+          }
+        }
       }
 
       function updateTtsUI() {
@@ -1142,8 +1205,8 @@
         if (window.lucide) window.lucide.createIcons();
       }
       updateTtsUI();
-      voiceRate.value = String(state.prefs.rate || 0.98);
-      rateVal.textContent = `${Number(state.prefs.rate || 0.98).toFixed(2)}x`;
+      voiceRate.value = String(state.prefs.rate || 1.0);
+      rateVal.textContent = `${Number(state.prefs.rate || 1.0).toFixed(2)}x`;
 
       // =========================================================================
       // 8. Microphone (Web Audio API) & Browser Speech Recognition
@@ -2295,6 +2358,7 @@
       // 15. Event Wiring (Every Control Works)
       // =========================================================================
       speakBtn.addEventListener('click', () => {
+        unlockAudioPlayback();
         if (state.mode === 'listening') {
           stopListening(true);
         } else if (state.mode === 'responding') {
@@ -2307,6 +2371,7 @@
 
       textInputForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        unlockAudioPlayback();
         const val = textInput.value.trim();
         if (!val) return;
         textInput.value = '';
@@ -2315,6 +2380,7 @@
       });
 
       replaySpeechBtn.addEventListener('click', () => {
+        unlockAudioPlayback();
         if (state.lastSpokenText) {
           speakText(state.lastSpokenText);
         }
@@ -2524,8 +2590,10 @@
       });
 
       voiceSelect.addEventListener('change', () => {
-        state.prefs.voiceURI = voiceSelect.value;
-        state.selectedVoice = state.voices.find((v) => v.voiceURI === voiceSelect.value) || null;
+        unlockAudioPlayback();
+        state.prefs.voiceId = voiceSelect.value;
+        const active = getActiveVoiceProfile();
+        if (voiceDesc) voiceDesc.textContent = active.subtitle;
         safeWriteStorage(PREF_KEY, state.prefs);
       });
 
@@ -2537,9 +2605,10 @@
       });
 
       testVoiceBtn.addEventListener('click', () => {
+        unlockAudioPlayback();
         const prevTts = state.prefs.ttsEnabled;
         state.prefs.ttsEnabled = true;
-        speakText('聲波核心已就緒。請直接說出你目前需要判斷的問題，我們從最關鍵的一步開始。');
+        speakText('嗨，我已經換成比較自然溫柔的台灣女聲了，聽起來有比較舒服嗎？有什麼事直接跟我說就好。');
         if (!prevTts) {
           state.prefs.ttsEnabled = false;
         }
